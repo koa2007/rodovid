@@ -251,9 +251,9 @@ form.edit{display:grid;gap:14px}
 .fld textarea{min-height:80px;resize:vertical}
 .fld input.bad{border-color:var(--danger,#d64545);box-shadow:0 0 0 4px rgba(214,69,69,.14)}
 .date-err{font-size:calc(12.5px*var(--fs));color:var(--danger,#d64545);font-weight:600}
-.yo{display:flex;gap:6px;align-items:center;font-size:calc(12.5px*var(--fs));color:var(--muted)}
+.yo{display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:calc(12.5px*var(--fs));color:var(--muted)}
 .yo input{width:16px;height:16px;accent-color:var(--accent)}
-.two{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+.two{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;align-items:start}
 fieldset.fld{border:0;padding:0;margin:0}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:12px;padding:4px;gap:4px}
 .seg label{display:flex;justify-content:center;align-items:center;gap:6px;padding:8px;border-radius:9px;cursor:pointer;font-weight:600;font-size:calc(13.5px*var(--fs));color:var(--muted)}
@@ -1051,6 +1051,7 @@ function wireDate(k) {
   const inp = $('#f-' + k), yo = $('#yo-' + k);
   const clear = () => { inp.classList.remove('bad'); $('#e-' + k).hidden = true; };
   inp.addEventListener('input', () => { inp.value = maskDate(inp.value, yo.checked); clear(); });
+  inp.addEventListener('blur', () => { inp.value = maskDate(inp.value, yo.checked); });   // вставка з буфера чи автозаповнення — теж до формату
   yo.addEventListener('change', () => {
     const digits = inp.value.replace(/\D/g, '');
     inp.value = yo.checked ? (digits.length >= 8 ? digits.slice(4, 8) : digits.slice(0, 4)) : '';
@@ -1108,6 +1109,7 @@ function renderForm(p) {
     e.preventDefault();
     const val = id => $(id).value.trim();
     if (!val('#f-given')) { toast('Вкажіть хоча б імʼя'); g.focus(); return; }
+    ['born', 'died'].forEach(k => { $('#f-' + k).value = maskDate($('#f-' + k).value, $('#yo-' + k).checked); });
     if (!checkDates()) return;
     if (!editNew) snap();
     Object.assign(p, { given: val('#f-given'), surname: val('#f-surname'), sex: $('#f-sex-f').checked ? 'f' : 'm',
