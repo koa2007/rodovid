@@ -657,7 +657,14 @@ function log(text) {
   // «base» — коли людину востаннє змінювали на сервері; якщо відтоді її змінив хтось інший, сервер не затре його правку
   const known = changes.people.filter(r => base[r.id]).map(r => r.id);
   // мітку «base» беремо в момент відправки: попередня власна правка вже оновила її, тож друга швидка правка не стане «конфліктом»
-  const job = saving.then(() => { known.forEach(id => { const r = changes.people.find(x => x.id === id); r.base = stampOf[id] || ''; }); return api('commit', { text, changes }); });
+  const send = extra => { known.forEach(id => { const r = changes.people.find(x => x.id === id); r.base = stampOf[id] || ''; }); return api('commit', Object.assign({ text, changes }, extra)); };
+  // зміна відкрила б комусь приховане: адміністратор бачить, хто що побачить, і вирішує сам
+  const job = saving.then(() => send().catch(async e => {
+    if (e.code !== 'expose' || realRole !== 'admin' || preview) throw e;
+    const ok = await confirmBox({ title: 'Ця зміна відкриє приховане', text: e.message + ' Зберегти все одно?', ok: 'Зберегти й відкрити', danger: true });
+    if (!ok) throw new ApiError('cancel', 'Зміну скасовано, нічого не збережено');
+    return send({ confirmExpose: true });
+  }));
   saving = job.then(r => {
     version = r.version;
     Object.keys(r.stamps || {}).forEach(id => { stampOf[id] = r.stamps[id]; if (P[id]) P[id].updated = r.stamps[id]; });
@@ -1331,7 +1338,17 @@ async function openJournal() {
   ov.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
   const u = $('#jUndo'); if (u) u.onclick = async () => {
     u.disabled = true;
-    try { const r = await api('undo', { id: top.id }); closeModal(); editing = false; await loadData(); toast('Скасовано: ' + r.text); }
+    try {
+      let r;
+      try { r = await api('undo', { id: top.id }); }
+      catch (e) {
+        if (e.code !== 'expose' || realRole !== 'admin') throw e;
+        const ok = await confirmBox({ title: 'Скасування відкриє приховане', text: e.message + ' Скасувати все одно?', ok: 'Скасувати й відкрити', danger: true });
+        if (!ok) return openJournal();
+        r = await api('undo', { id: top.id, confirmExpose: true });
+      }
+      closeModal(); editing = false; await loadData(); toast('Скасовано: ' + r.text);
+    }
     catch (e) { u.disabled = false; fail(e); }
   };
 }
@@ -1363,7 +1380,7 @@ function hiddenSetLocal(roots, snap) {
 }
 const hideIdsOf = a => String(a.hide || '').split(',').filter(Boolean);
 function hideRow(a, i, ppl) {
-  const ids = hideIdsOf(a), H = new Set([...hiddenSetLocal(ids, a.hideSnap)].filter(id => P[id]));
+  const ids = hideIdsOf(a), H = new Set([...hiddenSetLocal(ids)].filter(id => P[id]));
   return `<div class="meta hide-row"><span>Приховати гілки:</span>
       ${ids.map(id => { const nm = P[id] ? fullName(P[id]) + ' і нащадки' : 'гілка людини, яку видалили з дерева';
         return `<span class="hchip">${esc(nm)}<button type="button" data-unhide="${i}" data-pid="${id}" aria-label="Показувати: ${esc(nm)}">×</button></span>`; }).join('')}
@@ -1477,7 +1494,7 @@ function startPreview(a) {
   const ids = hideIdsOf(a);
   if (ids.length) {
     // показуємо рівно те, що віддасть сервер: без прихованих людей, їхніх шлюбів і фото
-    const H = hiddenSetLocal(ids, a.hideSnap), copy = JSON.parse(JSON.stringify(P)), out = {};
+    const H = hiddenSetLocal(ids), copy = JSON.parse(JSON.stringify(P)), out = {};
     Object.values(copy).forEach(q => {
       if (H.has(q.id)) return;
       if (H.has(q.father)) q.father = null; if (H.has(q.mother)) q.mother = null;
