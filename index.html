@@ -6,6 +6,12 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#3D5AFE">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Родовід">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Родовід</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233D5AFE'/%3E%3Cg fill='none' stroke='white' stroke-width='2'%3E%3Ccircle cx='12' cy='6' r='2.2'/%3E%3Ccircle cx='7' cy='17' r='2.2'/%3E%3Ccircle cx='17' cy='17' r='2.2'/%3E%3Cpath d='M12 8.2v3.3M7 14.8V13h10v1.8'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -384,6 +390,25 @@ fieldset.fld{border:0;padding:0;margin:0}
 .empty-card{position:absolute;z-index:4;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 32px));border-radius:22px;padding:28px 24px;text-align:center;display:grid;gap:10px;justify-items:center}
 .empty-card h2{margin:0;font-size:calc(22px*var(--fs));font-weight:800;letter-spacing:-.02em}
 .empty-card p{margin:0;color:var(--muted)}
+.btn .dbadge{min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--danger);color:#fff;font-size:calc(11px*var(--fs));font-weight:800;display:inline-grid;place-items:center;box-sizing:border-box}
+.install{position:absolute;z-index:6;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));bottom:calc(72px + env(safe-area-inset-bottom,0px));
+  display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;border-radius:18px;padding:12px 12px 12px 14px;max-width:560px;margin:0 auto}
+.install img{border-radius:10px;display:block}
+.install p{margin:0;font-size:calc(13.5px*var(--fs));font-weight:600}
+.install-bt{display:flex;gap:4px;align-items:center}
+.install .x{border:0;background:none;color:var(--muted);width:32px;height:32px;border-radius:8px;font-size:20px}
+.steps{margin:0;padding-left:22px;display:grid;gap:10px}
+.steps li{padding-left:4px}
+.dates{display:grid;gap:8px}
+.date-row{display:grid;grid-template-columns:58px 1fr;gap:12px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--soft)}
+.date-row.today{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.date-box{text-align:center;line-height:1.1}
+.date-box b{display:block;font-size:calc(22px*var(--fs));font-weight:800;font-variant-numeric:tabular-nums}
+.date-box span{font-size:calc(11.5px*var(--fs));color:var(--muted);font-weight:600}
+.date-row .what{display:grid;gap:4px;justify-items:start}
+.date-row .what small{color:var(--muted);font-size:calc(12.5px*var(--fs))}
+.date-row .pchip{background:var(--card)}
+.date-sec h3{font-size:calc(13px*var(--fs));font-weight:700;margin:4px 0 8px}
 </style>
 </head>
 <body>
@@ -391,6 +416,8 @@ fieldset.fld{border:0;padding:0;margin:0}
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/></symbol>
   <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
@@ -432,6 +459,7 @@ fieldset.fld{border:0;padding:0;margin:0}
         <button type="button" id="fsUp" aria-label="Збільшити текст" title="Збільшити текст">A+</button>
       </div>
       <div class="who-sel"><span class="who-av" id="whoAv">?</span><span class="who-name" id="whoName"></span></div>
+      <button class="btn" id="btnDates" type="button" title="Дні народження й памʼятні дати"><svg class="i"><use href="#i-cal"/></svg><span class="lbl">Дати</span><span class="dbadge" id="datesBadge" hidden></span></button>
       <button class="btn" id="btnJournal" type="button"><svg class="i"><use href="#i-clock"/></svg><span class="lbl">Журнал</span></button>
       <button class="btn" id="btnAccess" type="button"><svg class="i"><use href="#i-key"/></svg><span class="lbl">Доступи</span></button>
       <button class="btn" id="btnBackup" type="button"><svg class="i"><use href="#i-download"/></svg><span class="lbl">Копія</span></button>
@@ -445,6 +473,11 @@ fieldset.fld{border:0;padding:0;margin:0}
     <h2>Дерево поки порожнє</h2>
     <p id="emptyText">Почніть із себе або з найстаршого родича, якого знаєте. Далі додавайте батьків, дітей і подружжя прямо з картки.</p>
     <button class="btn primary" type="button" id="emptyAdd"><svg class="i"><use href="#i-plus"/></svg>Додати першу людину</button>
+  </div>
+  <div class="install glass" id="installBar" hidden>
+    <img src="icons/icon-192.png" alt="" width="40" height="40">
+    <p>Додайте Родовід на головний екран телефона: відкриватиметься одним дотиком, як застосунок.</p>
+    <div class="install-bt"><button class="btn primary" type="button" id="installGo">Додати</button><button class="x" type="button" id="installX" aria-label="Не зараз">×</button></div>
   </div>
   <div class="drophint" id="drophint" hidden>Відпустіть фото на картці людини</div>
   <div class="zoombar glass" role="toolbar" aria-label="Масштаб">
@@ -567,9 +600,9 @@ async function loadData(first) {
   const saved = store.get('rodovid-focus');
   if (!P[focus]) focus = (P[saved] && saved) || (P[me.start] && me.start) || Object.keys(P)[0] || null;
   if (selected && !P[selected]) { selected = null; panel.hidden = true; }
-  applyRoleUi(); render();
+  applyRoleUi(); render(); refreshDatesBadge();
   if (selected && !editing) renderPanel();
-  if (first) { hideGate(); requestAnimationFrame(() => focus && centerOn(focus, .85, true)); }
+  if (first) { hideGate(); requestAnimationFrame(() => focus && centerOn(focus, .85, true)); greetToday(); maybeInstallBar(); }
 }
 
 /* ---------- збереження: зміни шукаємо порівнянням «до» і «після» ---------- */
@@ -617,6 +650,7 @@ function log(text) {
   saving = job.then(r => {
     version = r.version;
     Object.keys(r.stamps || {}).forEach(id => { stampOf[id] = r.stamps[id]; if (P[id]) P[id].updated = r.stamps[id]; });
+    refreshDatesBadge();
   })
     .catch(e => { fail(e); return loadData().catch(() => {}); });
   return saving;
@@ -1546,6 +1580,133 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#modalRoot').innerHTML && !panel.hidden) { if (editing) cancelEdit(); else { panel.hidden = true; selected = null; render(); } }
 });
 
+/* ---------- найближчі дати ---------- */
+const MON_GEN = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+function parseFull(s) {
+  s = String(s || '').trim();
+  let m = s.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/);
+  if (m) return { d: +m[1], m: +m[2], y: +m[3] };
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return { d: +m[3], m: +m[2], y: +m[1] };
+  return null;
+}
+/* Найближча дата цього дня-місяця, не раніше сьогодні (29 лютого в невисокосний рік — 28-го). */
+function nextOcc(dm, today) {
+  const at = y => { const last = new Date(y, dm.m, 0).getDate(); return new Date(y, dm.m - 1, Math.min(dm.d, last)); };
+  let d = at(today.getFullYear());
+  if (d < today) d = at(today.getFullYear() + 1);
+  return d;
+}
+function daysWord(n) { return n + ' ' + pl(n, 'день', 'дні', 'днів'); }
+function upcoming(days = 30) {
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const out = [], seen = new Set();
+  const add = (date, ids, text, kind) => {
+    const diff = Math.round((date - today) / 864e5);
+    if (diff < 0 || diff > days) return;
+    const k = kind + ids.join() + date.getFullYear(); if (seen.has(k)) return; seen.add(k);
+    out.push({ date, diff, ids, text, kind });
+  };
+  Object.values(P).forEach(p => {
+    const b = parseFull(p.born), d = parseFull(p.died);
+    if (b && b.m >= 1 && b.m <= 12) {
+      const occ = nextOcc(b, today), n = occ.getFullYear() - b.y;
+      if (n > 0 && !p.died && n <= 110) add(occ, [p.id], `${p.sex === 'f' ? 'Їй' : 'Йому'} виповнюється ${n} ${plural(n)}`, 'bday');
+      else if (n > 0) add(occ, [p.id], `${n} ${plural(n)} від дня народження`, 'bmem');
+    }
+    if (d && d.m >= 1 && d.m <= 12) {
+      const occ = nextOcc(d, today), n = occ.getFullYear() - d.y;
+      if (n > 0) add(occ, [p.id], `${n} ${plural(n)} памʼяті`, 'dmem');
+    }
+  });
+  Object.values(marriagesOf(P)).forEach(m => {
+    const f = parseFull(m.from); if (!f || m.end === 'divorce' || f.m < 1 || f.m > 12) return;
+    const occ = nextOcc(f, today), n = occ.getFullYear() - f.y;
+    if (n > 0) add(occ, [m.a, m.b], `${n} ${plural(n)} від весілля`, 'wed');
+  });
+  return out.sort((a, b) => a.diff - b.diff);
+}
+/* Круглі дати цього року (зокрема для людей, у яких відомий лише рік). */
+function roundYears() {
+  const Y = new Date().getFullYear(), out = [];
+  Object.values(P).forEach(p => {
+    const by = yr(p.born), dy = yr(p.died);
+    if (by) { const n = Y - by; if (n > 0 && n % 10 === 0) out.push({ ids: [p.id], n, text: p.died ? `${n} років від народження` : `цього року ${p.sex === 'f' ? 'їй' : 'йому'} ${n}` }); }
+    if (dy) { const n = Y - dy; if (n > 0 && n % 10 === 0) out.push({ ids: [p.id], n, text: `${n} років памʼяті` }); }
+  });
+  return out.sort((a, b) => b.n - a.n);
+}
+function refreshDatesBadge() {
+  const n = me ? upcoming(7).length : 0, el = $('#datesBadge');
+  el.hidden = !n; el.textContent = n;
+  $('#btnDates').setAttribute('aria-label', n ? `Найближчі дати: ${n} цього тижня` : 'Найближчі дати');
+}
+function whenText(x) { return x.diff === 0 ? 'сьогодні' : x.diff === 1 ? 'завтра' : 'через ' + daysWord(x.diff); }
+function openDates() {
+  const list = upcoming(30), rounds = roundYears();
+  const chips = ids => ids.filter(id => P[id]).map(chip).join('');
+  const rows = list.map(x => `<div class="date-row ${x.diff === 0 ? 'today' : ''}">
+      <div class="date-box"><b>${x.date.getDate()}</b><span>${MON_GEN[x.date.getMonth()]}</span></div>
+      <div class="what"><div class="v">${chips(x.ids)}</div><small>${esc(x.text)} · ${whenText(x)}</small></div></div>`).join('');
+  const rrows = rounds.map(x => `<div class="date-row"><div class="date-box"><b>${x.n}</b><span>${pl(x.n, 'рік', 'роки', 'років')}</span></div>
+      <div class="what"><div class="v">${chips(x.ids)}</div><small>${esc(x.text)}</small></div></div>`).join('');
+  const ov = openModal(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="dT">
+    <header><h2 id="dT">Найближчі дати</h2><button class="x" type="button" id="dX" aria-label="Закрити">${ic('x')}</button></header>
+    <div class="body">
+      <section class="date-sec"><h3>Наступні 30 днів</h3><div class="dates">${rows || '<p class="empty">У найближчі 30 днів дат немає.</p>'}</div></section>
+      ${rounds.length ? `<section class="date-sec"><h3>Круглі дати ${new Date().getFullYear()} року</h3><div class="dates">${rrows}</div></section>` : ''}
+      <p class="hint" style="margin:0">Дні народження, памʼятні дні й річниці весіль зʼявляються тут, коли в картці вказана повна дата, наприклад 12.03.1928. Якщо відомий лише рік, людина потрапляє тільки в «Круглі дати».</p>
+    </div></div>`);
+  $('#dX').onclick = () => closeModal(); $('#dX').focus();
+  ov.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+  ov.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { closeModal(); select(g.dataset.go); } });
+}
+/* Раз на день, при відкритті: «Сьогодні …». */
+function greetToday() {
+  const today = upcoming(0); if (!today.length) return;
+  const key = 'rodovid-greet-' + new Date().toDateString();
+  if (store.get(key)) return; store.set(key, '1');
+  const x = today[0], who = x.ids.filter(id => P[id]).map(id => fullName(P[id])).join(' і ');
+  toast(`Сьогодні: ${who} — ${x.text.toLowerCase()}${today.length > 1 ? ` (і ще ${today.length - 1})` : ''}`, 8000);
+}
+$('#btnDates').onclick = openDates;
+
+/* ---------- значок на головному екрані ---------- */
+const UA = navigator.userAgent;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isPhone = isIOS || /Android|Mobi/i.test(UA);
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; maybeInstallBar(); });
+addEventListener('appinstalled', () => { $('#installBar').hidden = true; toast('Родовід додано на головний екран'); });
+function maybeInstallBar() {
+  const hiddenAt = Number(store.get('rodovid-install-hide') || 0);
+  const show = me && isPhone && !isStandalone() && Date.now() - hiddenAt > 30 * 864e5;
+  $('#installBar').hidden = !show;
+}
+/* Значок має відкривати дерево без повторного посилання: на час додавання повертаємо ключ в адресу. */
+function keyIntoUrl() { if (KEY && !SESSION) history.replaceState(null, '', location.pathname + location.search + '#k=' + KEY); }
+$('#installX').onclick = () => { store.set('rodovid-install-hide', String(Date.now())); $('#installBar').hidden = true; };
+$('#installGo').onclick = async () => {
+  keyIntoUrl();
+  if (installEvt) {
+    installEvt.prompt();
+    try { await installEvt.userChoice; } catch (e) {}
+    installEvt = null; return;
+  }
+  const steps = isIOS
+    ? ['Натисніть кнопку «Поділитися» внизу екрана Safari: квадрат зі стрілкою вгору.', 'Прогорніть список дій і виберіть пункт про додавання на головний екран (зі значком плюса).', 'Підтвердіть додавання. На головному екрані зʼявиться синій значок «Родовід».']
+    : ['Відкрийте меню браузера: три крапки у верхньому правому куті.', 'Виберіть пункт про встановлення застосунку або додавання на головний екран.', 'Підтвердіть додавання. На головному екрані зʼявиться синій значок «Родовід».'];
+  const ov = openModal(`<div class="modal small" role="dialog" aria-modal="true" aria-labelledby="iT">
+    <header><h2 id="iT">Значок на телефоні</h2><button class="x" type="button" id="iX" aria-label="Закрити">${ic('x')}</button></header>
+    <div class="body"><ol class="steps">${steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+      <p class="hint" style="margin:0">Після цього Родовід відкриватиметься зі значка одразу, без посилання.</p></div>
+    <footer><button class="btn primary" type="button" id="iOk">Зрозуміло</button></footer></div>`);
+  const close = () => { closeModal(); $('#installBar').hidden = true; };
+  $('#iX').onclick = close; $('#iOk').onclick = close; $('#iOk').focus();
+  ov.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+};
+
 /* ---------- хто я, екрани входу ---------- */
 function applyRoleUi() {
   const admin = realRole === 'admin' && !preview;
@@ -1605,7 +1766,7 @@ document.addEventListener('click', e => { if (!e.target.closest('.search')) res.
 
 /* ---------- toast ---------- */
 let tt = 0;
-function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, 3200); }
+function toast(t, ms = 3200) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(tt); tt = setTimeout(() => el.hidden = true, ms); }
 /* Якщо Google не віддав фото за швидкою адресою — пробуємо запасну. */
 document.addEventListener('error', e => {
   const t = e.target;
