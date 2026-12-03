@@ -539,6 +539,8 @@ let KEY = null, SESSION = store.get('rodovid-session');
   if (m) { KEY = m[1]; store.set('rodovid-key', KEY); history.replaceState(null, '', location.pathname + location.search); }
   else KEY = store.get('rodovid-key');
 })();
+/* Нове посилання в тій самій вкладці змінює лише частину після «#» — сторінка сама не перезавантажиться. */
+addEventListener('hashchange', () => { if (/k=[A-Za-z0-9]{24}/.test(location.hash)) location.reload(); });
 const device = () => /iPad|Tablet/i.test(navigator.userAgent) ? 'планшет' : /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'телефон' : 'компʼютер';
 const ERR = {
   forbidden: 'У вас немає прав на цю дію.', busy: 'Сервер зайнятий, спробуйте ще раз.',
