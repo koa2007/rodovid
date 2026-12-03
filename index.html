@@ -249,6 +249,10 @@ form.edit{display:grid;gap:14px}
 .fld input[type=text],.fld textarea{border:1px solid transparent;border-radius:12px;padding:10px 12px;background:var(--soft);width:100%;box-sizing:border-box}
 .fld input[type=text]:focus,.fld textarea:focus{outline:none;background:var(--card);border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
 .fld textarea{min-height:80px;resize:vertical}
+.fld input.bad{border-color:var(--danger,#d64545);box-shadow:0 0 0 4px rgba(214,69,69,.14)}
+.date-err{font-size:calc(12.5px*var(--fs));color:var(--danger,#d64545);font-weight:600}
+.yo{display:flex;gap:6px;align-items:center;font-size:calc(12.5px*var(--fs));color:var(--muted)}
+.yo input{width:16px;height:16px;accent-color:var(--accent)}
 .two{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
 fieldset.fld{border:0;padding:0;margin:0}
 .seg{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:12px;padding:4px;gap:4px}
@@ -528,7 +532,7 @@ const uid = () => 'p' + Array.from(crypto.getRandomValues(new Uint8Array(12)), b
 const yr = s => { const m = String(s || '').match(/\d{4}/); return m ? +m[0] : null; };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let P = {}, focus = null, selected = null, editing = false, editNew = false, editBase = null, editKind = null;
+let P = {}, focus = null, selected = null, editing = false, editNew = false, editBase = null, editKind = null, parentStub = null;
 let role = 'viewer', realRole = 'viewer', me = null, version = 0, undo = [], preview = null, backupSettings = null;
 const can = () => role !== 'viewer' && !preview;   // «Як бачить» — лише перегляд, без змін
 
@@ -1022,11 +1026,58 @@ function renderPanel() {
         ${!P[p.mother] ? `<button class="btn" type="button" data-add="mother">${ic('plus')}Мати</button>` : ''}
         <button class="btn" type="button" data-add="spouse">${ic('plus')}${sps.length ? (p.sex === 'f' ? 'Ще чоловік' : 'Ще дружина') : (p.sex === 'f' ? 'Чоловік' : 'Дружина')}</button>
         <button class="btn" type="button" data-add="child">${ic('plus')}Дитина</button>
-        ${P[p.father] || P[p.mother] ? `<button class="btn" type="button" data-add="sibling">${ic('plus')}Брат або сестра</button>` : ''}
+        <button class="btn" type="button" data-add="brother">${ic('plus')}Брат</button>
+        <button class="btn" type="button" data-add="sister">${ic('plus')}Сестра</button>
       </div></section>` : ''}
     </div>
   </div>`;
   bindAlbum(p);
+}
+/* ---------- дати: лише ДД.ММ.РРРР, або тільки рік за галочкою (так само перевіряє сервер) ---------- */
+const isYearOnly = v => /^\d{4}$/.test(String(v || '').trim());
+function dateField(k, label, v) {
+  const yo = isYearOnly(v);
+  return `<div class="fld"><label for="f-${k}">${label}</label>
+    <input type="text" id="f-${k}" value="${esc(v)}" inputmode="numeric" autocomplete="off" maxlength="${yo ? 4 : 10}" placeholder="${yo ? 'РРРР' : 'ДД.ММ.РРРР'}" aria-describedby="e-${k}">
+    <label class="yo" for="yo-${k}"><input type="checkbox" id="yo-${k}" ${yo ? 'checked' : ''}> Відомий лише рік</label>
+    <div class="date-err" id="e-${k}" hidden></div></div>`;
+}
+function maskDate(raw, yearOnly) {
+  const d = String(raw).replace(/\D/g, '').slice(0, yearOnly ? 4 : 8);
+  if (yearOnly) return d;
+  return d.length > 4 ? `${d.slice(0, 2)}.${d.slice(2, 4)}.${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}.${d.slice(2)}` : d;
+}
+function wireDate(k) {
+  const inp = $('#f-' + k), yo = $('#yo-' + k);
+  const clear = () => { inp.classList.remove('bad'); $('#e-' + k).hidden = true; };
+  inp.addEventListener('input', () => { inp.value = maskDate(inp.value, yo.checked); clear(); });
+  yo.addEventListener('change', () => {
+    const digits = inp.value.replace(/\D/g, '');
+    inp.value = yo.checked ? (digits.length >= 8 ? digits.slice(4, 8) : digits.slice(0, 4)) : '';
+    inp.maxLength = yo.checked ? 4 : 10; inp.placeholder = yo.checked ? 'РРРР' : 'ДД.ММ.РРРР';
+    clear(); inp.focus();
+  });
+}
+/* null — помилка; '' — порожньо; інакше {y, t}: рік і момент для порівняння народження зі смертю */
+function readDate(k) {
+  const v = $('#f-' + k).value.trim(), yo = $('#yo-' + k).checked;
+  if (!v) return '';
+  if (yo) return /^\d{4}$/.test(v) && +v >= 1000 ? { y: +v, t: Date.UTC(+v, 0, 1), yo: true } : null;
+  const m = v.match(/^(\d{2})\.(\d{2})\.(\d{4})$/); if (!m) return null;
+  const d = +m[1], mo = +m[2], y = +m[3], dt = new Date(Date.UTC(y, mo - 1, d));
+  return y >= 1000 && dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? { y, t: dt.getTime() } : null;
+}
+function checkDates() {
+  const fail = (k, msg) => { const inp = $('#f-' + k), e = $('#e-' + k); inp.classList.add('bad'); e.textContent = msg; e.hidden = false; inp.focus(); return false; };
+  const now = new Date(), today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const r = {};
+  for (const k of ['born', 'died']) {
+    r[k] = readDate(k);
+    if (r[k] === null) return fail(k, $('#yo-' + k).checked ? 'Вкажіть рік чотирма цифрами, наприклад 1928' : 'Потрібно ДД.ММ.РРРР: день, місяць, рік — наприклад 05.03.1928');
+    if (r[k] && r[k].t > today) return fail(k, 'Ця дата ще не настала');
+  }
+  if (r.born && r.died && (r.born.yo || r.died.yo ? r.died.y < r.born.y : r.died.t < r.born.t)) return fail('died', 'Дата смерті раніше за дату народження');
+  return true;
 }
 function renderForm(p) {
   panel.innerHTML = `<button class="closep" type="button" data-act="cancel" aria-label="Скасувати">${ic('x')}</button>
@@ -1038,9 +1089,9 @@ function renderForm(p) {
       <fieldset class="fld"><legend>Стать</legend><div class="seg">
         <label for="f-sex-m"><input type="radio" name="sex" id="f-sex-m" value="m" ${p.sex === 'm' ? 'checked' : ''}>Чоловіча</label>
         <label for="f-sex-f"><input type="radio" name="sex" id="f-sex-f" value="f" ${p.sex === 'f' ? 'checked' : ''}>Жіноча</label></div></fieldset>
-      <div class="two"><div class="fld"><label for="f-born">Народження</label><input type="text" id="f-born" value="${esc(p.born)}" placeholder="1928 або 12.03.1928"></div>
+      <div class="two">${dateField('born', 'Дата народження', p.born)}
         <div class="fld"><label for="f-bplace">Місце народження</label><input type="text" id="f-bplace" value="${esc(p.bplace)}"></div></div>
-      <div class="two"><div class="fld"><label for="f-died">Смерть</label><input type="text" id="f-died" value="${esc(p.died)}" placeholder="порожньо, якщо живий"></div>
+      <div class="two">${dateField('died', 'Дата смерті', p.died)}
         <div class="fld"><label for="f-dplace">Місце смерті</label><input type="text" id="f-dplace" value="${esc(p.dplace)}"></div></div>
       <div class="fld"><label for="f-note">Примітка</label><textarea id="f-note" placeholder="Професія, спогади, де жив">${esc(p.note)}</textarea></div>
       ${editNew && editKind === 'spouse' && P[editBase] ? `<fieldset class="fld mar-fs"><legend>Шлюб з: ${esc(fullName(P[editBase]))}</legend>
@@ -1052,24 +1103,26 @@ function renderForm(p) {
     </form>
   </div></div>`;
   const g = $('#f-given'); g.focus();
+  ['born', 'died'].forEach(wireDate);
   $('#editForm').onsubmit = e => {
     e.preventDefault();
     const val = id => $(id).value.trim();
     if (!val('#f-given')) { toast('Вкажіть хоча б імʼя'); g.focus(); return; }
+    if (!checkDates()) return;
     if (!editNew) snap();
     Object.assign(p, { given: val('#f-given'), surname: val('#f-surname'), sex: $('#f-sex-f').checked ? 'f' : 'm',
       born: val('#f-born'), bplace: val('#f-bplace'), died: val('#f-died'), dplace: val('#f-dplace'), note: $('#f-note').value.trim(), priv: $('#f-priv').checked });
     if (editNew && editKind === 'spouse' && P[editBase]) setMar(editBase, p.id, { from: val('#nm-from'), to: val('#nm-to'), end: $('#nm-end').value });
-    log((editNew ? 'Додано: ' : 'Змінено: ') + fullName(p));
+    log((editNew ? 'Додано: ' : 'Змінено: ') + fullName(p) + (editNew && parentStub ? ' (і батька-заготовку)' : ''));
     const wasNew = editNew; editing = false; editNew = false; render();
     if ((!L || !L.pos.has(p.id)) && wasNew && editBase && P[editBase]) { focus = editBase; render(); }
     if (!L || !L.pos.has(p.id)) { focus = p.id; render(); }
-    renderPanel(); centerOn(p.id); toast(wasNew ? 'Людину додано' : 'Зміни збережено');
+    renderPanel(); centerOn(p.id); toast(wasNew && parentStub ? 'Додано. Також зʼявився «Батько» — впишіть його імʼя, коли знатимете' : wasNew ? 'Людину додано' : 'Зміни збережено'); parentStub = null;
   };
 }
 function cancelEdit() {
   if (editNew) { const s = undo.pop(); if (s) P = JSON.parse(s); selected = editBase; }
-  editing = false; editNew = false; render(); renderPanel();
+  editing = false; editNew = false; parentStub = null; render(); renderPanel();
 }
 panel.addEventListener('click', async e => {
   const mr = e.target.closest('[data-mar]'); if (mr) return openMarriage(...mr.dataset.mar.split('|'));
@@ -1112,7 +1165,12 @@ async function addRel(kind) {
     if (b.sex === 'm') { np.father = b.id; np.mother = sp || null; np.surname = b.surname; }
     else { np.mother = b.id; np.father = sp || null; np.surname = sp ? P[sp].surname : b.surname; }
   }
-  if (kind === 'sibling') { np.father = b.father; np.mother = b.mother; np.surname = b.surname; }
+  if (kind === 'brother' || kind === 'sister') {
+    np.sex = kind === 'sister' ? 'f' : 'm';
+    // брат і сестра — це спільні батьки; якщо батьків ще немає, додаємо батька-заготовку, імʼя впишуть потім
+    if (!fa && !mo) { const pid = uid(); P[pid] = person(pid, 'Батько', b.sex === 'm' ? b.surname : '', 'm', '', ''); b.father = pid; parentStub = pid; }
+    np.father = b.father; np.mother = b.mother; np.surname = b.surname;
+  }
   P[id] = np; editBase = b.id; editKind = kind; selected = id; editing = true; editNew = true;
   render(); renderPanel();
 }
