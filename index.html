@@ -1072,9 +1072,12 @@ function checkDates() {
   const fail = (k, msg) => { const inp = $('#f-' + k), e = $('#e-' + k); inp.classList.add('bad'); e.textContent = msg; e.hidden = false; inp.focus(); return false; };
   const now = new Date(), today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const r = {};
+  ['born', 'died'].forEach(k => { $('#f-' + k).classList.remove('bad'); $('#e-' + k).hidden = true; });
   for (const k of ['born', 'died']) {
     r[k] = readDate(k);
-    if (r[k] === null) return fail(k, $('#yo-' + k).checked ? 'Вкажіть рік чотирма цифрами, наприклад 1928' : 'Потрібно ДД.ММ.РРРР: день, місяць, рік — наприклад 05.03.1928');
+    const full = /^\d{2}\.\d{2}\.\d{4}$/.test($('#f-' + k).value.trim());
+    if (r[k] === null) return fail(k, $('#yo-' + k).checked ? 'Вкажіть рік чотирма цифрами, наприклад 1928'
+      : full ? 'Такої дати в календарі немає — перевірте день і місяць' : 'Потрібно ДД.ММ.РРРР: день, місяць, рік — наприклад 05.03.1928');
     if (r[k] && r[k].t > today) return fail(k, 'Ця дата ще не настала');
   }
   if (r.born && r.died && (r.born.yo || r.died.yo ? r.died.y < r.born.y : r.died.t < r.born.t)) return fail('died', 'Дата смерті раніше за дату народження');
