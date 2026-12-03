@@ -1334,6 +1334,7 @@ async function openJournal() {
 let accessItems = [], adminsList = [];
 const linkOf = a => location.origin + location.pathname + '#k=' + a.key;
 async function accessCall(item, msg) {
+  toast('Зберігаю…', 15000);
   try { await api('accessSave', { item }); await openAccess(); if (msg) toast(msg); } catch (e) { fail(e); }
 }
 async function openAccess(refetch = true) {
