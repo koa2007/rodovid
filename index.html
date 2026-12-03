@@ -1344,27 +1344,29 @@ async function accessCall(item, msg) {
   try { await api('accessSave', { item }); await openAccess(); if (msg) toast(msg); } catch (e) { fail(e); }
 }
 /* Приховані гілки для посилання: та сама логіка, що на сервері (тут — лише для підказок і «Як бачить»). */
-function hiddenSetLocal(roots) {
-  const H = new Set(); const kids = {};
+function hiddenSetLocal(roots, snap) {
+  const H = new Set(), kids = {}, sp = id => spousesOf(id);
   Object.values(P).forEach(p => [p.father, p.mother].forEach(x => { if (x && P[x]) (kids[x] = kids[x] || []).push(p.id); }));
   const stack = roots.filter(id => P[id]);
   while (stack.length) { const id = stack.pop(); if (H.has(id)) continue; H.add(id); (kids[id] || []).forEach(k => stack.push(k)); }
-  let changed = true;
-  while (changed) {
-    changed = false;
-    [...H].forEach(h => spousesOf(h).forEach(sId => {
-      if (H.has(sId)) return; const q = P[sId];
-      const vis = [q.father, q.mother].some(x => x && P[x] && !H.has(x)) || (kids[sId] || []).some(k => !H.has(k)) || spousesOf(sId).some(x => !H.has(x));
-      if (!vis) { H.add(sId); changed = true; }
-    }));
-  }
+  const C = new Set(), q = [];
+  [...H].forEach(h => sp(h).forEach(x => { if (!H.has(x) && !C.has(x)) { C.add(x); q.push(x); } }));
+  while (q.length) { const x0 = q.pop(); sp(x0).forEach(x => { if (!H.has(x) && !C.has(x)) { C.add(x); q.push(x); } }); }
+  const neigh = id => [P[id].father, P[id].mother].filter(x => x && P[x]).concat(kids[id] || [], sp(id));
+  const V = new Set(), vq = [];
+  C.forEach(c => { if (neigh(c).some(x => !H.has(x) && !C.has(x))) { V.add(c); vq.push(c); } });
+  while (vq.length) { const c = vq.pop(); neigh(c).forEach(x => { if (C.has(x) && !V.has(x)) { V.add(x); vq.push(x); } }); }
+  C.forEach(c => { if (!V.has(c)) H.add(c); });
+  roots.forEach(id => H.add(id));
+  String(snap || '').split(',').filter(Boolean).forEach(id => H.add(id));   // як на сервері: раніше приховані лишаються
   return H;
 }
-const hideIdsOf = a => String(a.hide || '').split(',').filter(id => id && P[id]);
+const hideIdsOf = a => String(a.hide || '').split(',').filter(Boolean);
 function hideRow(a, i, ppl) {
-  const ids = hideIdsOf(a), H = hiddenSetLocal(ids);
+  const ids = hideIdsOf(a), H = new Set([...hiddenSetLocal(ids, a.hideSnap)].filter(id => P[id]));
   return `<div class="meta hide-row"><span>Приховати гілки:</span>
-      ${ids.map(id => `<span class="hchip">${esc(fullName(P[id]))} і нащадки<button type="button" data-unhide="${i}" data-pid="${id}" aria-label="Показувати гілку ${esc(fullName(P[id]))}">×</button></span>`).join('')}
+      ${ids.map(id => { const nm = P[id] ? fullName(P[id]) + ' і нащадки' : 'гілка людини, яку видалили з дерева';
+        return `<span class="hchip">${esc(nm)}<button type="button" data-unhide="${i}" data-pid="${id}" aria-label="Показувати: ${esc(nm)}">×</button></span>`; }).join('')}
       <select data-hide="${i}" aria-label="Приховати гілку людини"><option value="">+ приховати гілку людини</option>${ppl.filter(p => !ids.includes(p.id)).map(p => `<option value="${p.id}">${esc(fullName(p))}</option>`).join('')}</select></div>
     ${ids.length ? `<div class="meta">Не бачить ${H.size} ${pl(H.size, 'особу', 'особи', 'осіб')}: ${esc([...H].slice(0, 6).map(id => fullName(P[id])).join(', '))}${H.size > 6 ? '…' : ''}</div>
     <label class="meta hcheck" for="ht-${i}"><input type="checkbox" id="ht-${i}" data-htag="${i}" ${a.hideTagged !== '0' ? 'checked' : ''}> ховати й спільні фото, де позначено когось із прихованих</label>` : ''}`;
@@ -1417,7 +1419,7 @@ async function openAccess(refetch = true) {
     }
     if (t.dataset.unhide != null) {
       const a = ix('unhide'), pid = t.dataset.pid;
-      return accessCall({ id: a.id, hide: hideIdsOf(a).filter(x => x !== pid) }, `${a.name} знову бачить гілку: ${fullName(P[pid])}`);
+      return accessCall({ id: a.id, hide: hideIdsOf(a).filter(x => x !== pid) }, `${a.name} знову бачить цю гілку`);
     }
     if (t.dataset.cp != null) { const a = ix('cp'); try { await navigator.clipboard.writeText(linkOf(a)); toast('Посилання скопійовано. Надішліть його ' + a.name); } catch (er) { toast('Не вдалося скопіювати. Виділіть посилання й скопіюйте вручну.'); } }
     if (t.dataset.off != null) {
@@ -1475,7 +1477,7 @@ function startPreview(a) {
   const ids = hideIdsOf(a);
   if (ids.length) {
     // показуємо рівно те, що віддасть сервер: без прихованих людей, їхніх шлюбів і фото
-    const H = hiddenSetLocal(ids), copy = JSON.parse(JSON.stringify(P)), out = {};
+    const H = hiddenSetLocal(ids, a.hideSnap), copy = JSON.parse(JSON.stringify(P)), out = {};
     Object.values(copy).forEach(q => {
       if (H.has(q.id)) return;
       if (H.has(q.father)) q.father = null; if (H.has(q.mother)) q.mother = null;
