@@ -345,7 +345,17 @@ fieldset.fld{border:0;padding:0;margin:0}
 .lb-nav:hover{background:rgba(255,255,255,.24)}
 .lb-nav.prev{left:10px}.lb-nav.next{right:10px}
 .lb-nav svg{width:22px;height:22px}
-.lb-bot{padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center}
+.lb-bot{padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));display:grid;justify-items:center;gap:10px}
+.lb-tags{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;max-width:720px}
+.lb-tl{color:#9AA3BD;font-size:calc(13px*var(--fs))}
+.lb-tag{display:inline-flex;align-items:center;background:rgba(255,255,255,.12);border-radius:99px;overflow:hidden}
+.lb-tag button{border:0;background:none;color:#EEF1FA;padding:5px 10px;font-weight:600;font-size:calc(13px*var(--fs))}
+.lb-tag .lb-go:hover{background:rgba(255,255,255,.12)}
+.lb-tag .lb-x{padding:5px 10px 5px 4px;color:#C9CFE0}
+.lb-tag .lb-x:hover{color:#FF8E92}
+#lb-addtag{background:rgba(255,255,255,.1);color:#EEF1FA;border:1px dashed rgba(255,255,255,.3);border-radius:99px;padding:5px 10px;font-weight:600;max-width:260px}
+#lb-addtag option{color:#151A2D}
+.thumb .badge.tag{background:rgba(61,90,254,.9);color:#fff}
 .lb-bot input{width:min(520px,100%);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:10px 14px;color:#EEF1FA;text-align:center}
 .lb-bot p{margin:0;text-align:center;color:#C9CFE0}
 .lb .cls{border:0;background:rgba(255,255,255,.12);color:#fff;border-radius:50%;width:38px;height:38px;display:grid;place-items:center}
@@ -523,14 +533,15 @@ const QUIET = ['revoked', 'unknown_link', 'need_auth', 'session_expired'];
 function fail(e) { if (!QUIET.includes(e.code)) toast(e.message || 'Не вдалося виконати дію'); }
 
 /* ---------- дані з сервера ---------- */
+const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const photoUrl = (fid, w) => `https://lh3.googleusercontent.com/d/${fid}=w${w}`;
 /* Адреси фото складаємо лише з перевірених значень: вони потрапляють в атрибути HTML. */
 function photoObj(r) {
   if (!/^[A-Za-z0-9_-]{10,120}$/.test(r.fileId || '')) return null;
   const thumb = /^[A-Za-z0-9+/=]{20,}$/.test(r.thumb || '') ? 'data:image/jpeg;base64,' + r.thumb : '';
-  return { id: r.id, fileId: r.fileId, cap: r.cap || '', thumb, src: photoUrl(r.fileId, 1600), mini: photoUrl(r.fileId, 400) };
+  const tags = String(r.tags || '').split(',').filter(x => ID_RE.test(x));
+  return { id: r.id, fileId: r.fileId, cap: r.cap || '', thumb, tags, src: photoUrl(r.fileId, 1600), mini: photoUrl(r.fileId, 400) };
 }
-const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 function fromServer(d) {
   const out = Object.create(null);   // без прототипу: службові імена не стануть «людьми»
   d.people = d.people.filter(r => ID_RE.test(r.id || '') && !(r.id in Object.prototype));
@@ -573,7 +584,14 @@ function marriagesOf(obj) {
   }));
   return m;
 }
-function photosOf(obj) { const m = {}; Object.values(obj).forEach(p => (p.photos || []).forEach((x, i) => { if (x.id) m[x.id] = { id: x.id, cap: x.cap || '', ord: i }; })); return m; }
+function photosOf(obj) { const m = {}; Object.values(obj).forEach(p => (p.photos || []).forEach((x, i) => { if (x.id) m[x.id] = { id: x.id, cap: x.cap || '', ord: i, tags: (x.tags || []).join(',') }; })); return m; }
+/* Альбом людини: її власні фото, а за ними — фото з інших альбомів, де її позначили («Хто на фото»). */
+function albumOf(id) {
+  const own = ((P[id] && P[id].photos) || []).map(ph => ({ owner: id, ph }));
+  const tagged = [];
+  Object.values(P).forEach(o => { if (o.id !== id) (o.photos || []).forEach(ph => { if ((ph.tags || []).includes(id)) tagged.push({ owner: o.id, ph }); }); });
+  return own.concat(tagged);
+}
 function diff(a, b) {
   const ch = { people: [], peopleDel: [], marriages: [], marriagesDel: [], photos: [], photosDel: [] };
   Object.values(b).forEach(p => { if (!a[p.id] || JSON.stringify(rowOf(a[p.id])) !== JSON.stringify(rowOf(p))) ch.people.push(rowOf(p)); });
@@ -756,8 +774,9 @@ function render() {
       ? `<image href="${ph.thumb || ph.mini}" x="20" y="18" width="48" height="48" preserveAspectRatio="xMidYMid slice" clip-path="url(#cc)"/>`
       : `<circle class="ini" cx="44" cy="42" r="24"/><text class="initx" x="44" y="48" text-anchor="middle">${esc(initials(q))}</text>`);
     const yt = years(q); const pw = Math.max(64, yt.length * 6.6 + 16);
-    const cnt = q.photos && q.photos.length
-      ? `<g transform="translate(${W - 10},12)"><rect class="cnt-bg" x="-48" y="-9" width="48" height="18" rx="9"/><text class="cnt" x="-24" y="4" text-anchor="middle">${q.photos.length} фото</text></g>` : '';
+    const nAlb = albumOf(id).length;
+    const cnt = nAlb
+      ? `<g transform="translate(${W - 10},12)"><rect class="cnt-bg" x="-48" y="-9" width="48" height="18" rx="9"/><text class="cnt" x="-24" y="4" text-anchor="middle">${nAlb} фото</text></g>` : '';
     nodes += `<g class="${cls}" data-id="${id}" transform="translate(${p.x},${p.y})" tabindex="0" role="button" aria-label="${esc(fullName(q))}, ${esc(yt)}">
       <rect class="card" width="${W}" height="${H}" rx="18"/>${av}
       <text class="nm" x="84" y="32">${esc(trim(q.given || 'Без імені', 19))}</text>
@@ -928,13 +947,14 @@ function renderPanel() {
       </div>
       ${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}
       <section class="sec">
-        <h3>Альбом <span>${p.photos.length} фото</span></h3>
+        <h3>Альбом <span>${albumOf(p.id).length} фото</span></h3>
         <div class="album" id="album">
-          ${p.photos.map((x, i) => `<button type="button" class="thumb ${i === p.main ? 'main' : ''}" data-ph="${i}" draggable="${ed}" aria-label="Відкрити фото ${i + 1}">
-            <img src="${x.mini}" data-fid="${x.fileId}" alt="" loading="lazy">${i === p.main ? '<span class="badge">Головне</span>' : ''}</button>`).join('')}
+          ${albumOf(p.id).map((it, i) => { const x = it.ph, own = it.owner === p.id;
+            return `<button type="button" class="thumb ${own ? 'own' : 'tagged'} ${own && i === p.main ? 'main' : ''}" data-ph="${i}" draggable="${ed && own}" aria-label="Відкрити фото ${i + 1}${own ? '' : ', з альбому ' + esc(fullName(P[it.owner]))}">
+            <img src="${x.mini}" data-fid="${x.fileId}" alt="" loading="lazy">${own && i === p.main ? '<span class="badge">Головне</span>' : own ? '' : '<span class="badge tag">позначено</span>'}</button>`; }).join('')}
           ${ed ? `<button type="button" class="dropzone" id="dz" data-act="pick"><span>${ic('img')}Перетягніть фото або натисніть</span></button>` : ''}
         </div>
-        ${!p.photos.length && !ed ? '<p class="empty">Фото ще немає.</p>' : ''}
+        ${!albumOf(p.id).length && !ed ? '<p class="empty">Фото ще немає.</p>' : ''}
         ${ed && p.photos.length > 1 ? '<p class="hint">Мініатюри можна перетягувати, щоб змінити порядок.</p>' : ''}
       </section>
       <section class="sec">
@@ -1112,7 +1132,7 @@ document.addEventListener('drop', e => {
 });
 function bindAlbum(p) {
   let from = null;
-  panel.querySelectorAll('.thumb').forEach(t => {
+  panel.querySelectorAll('.thumb.own').forEach(t => {
     t.addEventListener('dragstart', e => { from = +t.dataset.ph; e.dataTransfer.setData('text/x-photo', String(from)); e.dataTransfer.effectAllowed = 'move'; });
     t.addEventListener('dragover', e => { if (from === null) return; e.preventDefault(); t.classList.add('over'); });
     t.addEventListener('dragleave', () => t.classList.remove('over'));
@@ -1130,21 +1150,37 @@ function bindAlbum(p) {
 let lb = null;
 function openLb(id, i) { lb = { id, i, back: document.activeElement }; drawLb(); }
 function drawLb() {
-  const root = $('#modalRoot'); const p = P[lb.id]; const ph = p.photos[lb.i]; const ed = can(); const n = p.photos.length;
+  const root = $('#modalRoot'); const p = P[lb.id]; const list = albumOf(lb.id); const n = list.length;
+  if (!p || !n) return closeLb();
+  lb.i = Math.min(lb.i, n - 1);
+  const it = list[lb.i], ph = it.ph, own = it.owner === lb.id, ed = can();
+  const tagged = (ph.tags || []).filter(id => P[id]);
+  const others = Object.values(P).filter(q => !tagged.includes(q.id)).sort((x, y) => fullName(x).localeCompare(fullName(y), 'uk'));
+  const tagsHtml = `<div class="lb-tags"><span class="lb-tl">На фото:</span>
+      ${tagged.map(id => `<span class="lb-tag"><button type="button" class="lb-go" data-go-lb="${id}">${esc(fullName(P[id]))}</button>${ed ? `<button type="button" class="lb-x" data-untag="${id}" aria-label="Прибрати позначку ${esc(fullName(P[id]))}">×</button>` : ''}</span>`).join('')}
+      ${!tagged.length ? `<span class="lb-tl">${ed ? 'ще нікого не позначено' : 'не вказано'}</span>` : ''}
+      ${ed ? `<select id="lb-addtag" aria-label="Позначити людину на фото"><option value="">+ Позначити людину</option>${others.map(q => `<option value="${q.id}">${esc(fullName(q))}</option>`).join('')}</select>` : ''}</div>`;
   root.innerHTML = `<div class="lb" id="lbx" role="dialog" aria-modal="true" aria-label="Альбом: ${esc(fullName(p))}">
-    <div class="lb-top"><div><div class="who">${esc(fullName(p))}</div><div class="n">${lb.i + 1} з ${n}</div></div>
-      <div class="actions">${ed ? `<button class="btn" type="button" data-l="main" ${lb.i === p.main ? 'disabled' : ''}>${ic('star')}${lb.i === p.main ? 'Головне фото' : 'Зробити головним'}</button>
+    <div class="lb-top"><div><div class="who">${esc(fullName(p))}</div><div class="n">${lb.i + 1} з ${n}${own ? '' : ' · з альбому: ' + esc(fullName(P[it.owner]))}</div></div>
+      <div class="actions">${ed && own ? `<button class="btn" type="button" data-l="main" ${lb.i === p.main ? 'disabled' : ''}>${ic('star')}${lb.i === p.main ? 'Головне фото' : 'Зробити головним'}</button>
         <button class="btn danger" type="button" data-l="del">${ic('trash')}Видалити</button>` : ''}
         <button class="cls" type="button" data-l="close" aria-label="Закрити">${ic('x')}</button></div></div>
     <div class="lb-img">${n > 1 ? `<button class="lb-nav prev" type="button" data-l="prev" aria-label="Попереднє фото">${ic('left')}</button>` : ''}
       <img src="${ph.src}" data-fid="${ph.fileId}" alt="${esc(ph.cap)}">
       ${n > 1 ? `<button class="lb-nav next" type="button" data-l="next" aria-label="Наступне фото">${ic('right')}</button>` : ''}</div>
-    <div class="lb-bot">${ed ? `<input type="text" id="lb-cap" value="${esc(ph.cap)}" placeholder="Підпис: хто, де, коли" aria-label="Підпис до фото">` : `<p>${esc(ph.cap)}</p>`}</div></div>`;
+    <div class="lb-bot">${ed ? `<input type="text" id="lb-cap" value="${esc(ph.cap)}" placeholder="Підпис: де, коли, з якої нагоди" aria-label="Підпис до фото">` : `<p>${esc(ph.cap)}</p>`}${tagsHtml}</div></div>`;
   const box = $('#lbx'); box.querySelector('[data-l="close"]').focus();
   let sx = null;
   box.addEventListener('pointerdown', e => { if (e.target.tagName === 'IMG') sx = e.clientX; });
   box.addEventListener('pointerup', e => { if (sx !== null) { const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1); } });
   box.addEventListener('click', async e => {
+    const go = e.target.closest('[data-go-lb]');
+    if (go) { const id = go.dataset.goLb; closeLb(); return select(id); }
+    const ut = e.target.closest('[data-untag]');
+    if (ut) {
+      const id = ut.dataset.untag; snap(); ph.tags = (ph.tags || []).filter(x => x !== id);
+      log('Прибрано позначку на фото: ' + fullName(P[id])); render(); renderPanel(); return drawLb();
+    }
     const b = e.target.closest('[data-l]'); if (!b) { if (e.target === box) closeLb(); return; }
     const a = b.dataset.l;
     if (a === 'close') closeLb(); if (a === 'prev') step(-1); if (a === 'next') step(1);
@@ -1155,13 +1191,20 @@ function drawLb() {
       snap(); p.photos.splice(lb.i, 1);
       if (p.main >= p.photos.length || p.main === lb.i) p.main = p.photos.length ? 0 : -1; else if (p.main > lb.i) p.main--;
       log('Видалено фото: ' + fullName(p)); render(); renderPanel();
-      if (!p.photos.length) return closeLb(); lb.i = Math.min(lb.i, p.photos.length - 1); drawLb();
+      if (!albumOf(lb.id).length) return closeLb(); drawLb();
     }
   });
+  const addTag = $('#lb-addtag');
+  if (addTag) addTag.addEventListener('change', () => {
+    const id = addTag.value; if (!id || !P[id]) return;
+    snap(); ph.tags = (ph.tags || []).concat(id);
+    log('Позначено на фото: ' + fullName(P[id])); render(); renderPanel(); drawLb();
+    toast(`${fullName(P[id])}: фото тепер і в цьому альбомі`);
+  });
   const cap = $('#lb-cap');
-  if (cap) cap.addEventListener('change', () => { snap(); ph.cap = cap.value.trim(); log('Змінено підпис фото: ' + fullName(p)); toast('Підпис збережено'); });
+  if (cap) cap.addEventListener('change', () => { snap(); ph.cap = cap.value.trim(); log('Змінено підпис фото: ' + fullName(P[it.owner])); toast('Підпис збережено'); });
 }
-function step(d) { const n = P[lb.id].photos.length; lb.i = (lb.i + d + n) % n; drawLb(); }
+function step(d) { const n = albumOf(lb.id).length; if (!n) return closeLb(); lb.i = (lb.i + d + n) % n; drawLb(); }
 function closeLb() { const b = lb && lb.back; lb = null; $('#modalRoot').innerHTML = ''; b && b.focus && b.focus(); }
 
 /* ---------- modals ---------- */
@@ -1268,7 +1311,7 @@ async function openAccess(refetch = true) {
       <label class="meta" for="st-${i}">Дерево відкривається з: <select id="st-${i}" data-start="${i}">${opts(a.start)}</select></label></div>
     <div class="bt"><button class="btn" type="button" data-as="${i}" title="Подивитися так, як бачить ${esc(a.name)}">Як бачить</button>
       ${on ? `<button class="btn" type="button" data-cp="${i}">Копіювати</button><button class="btn danger" type="button" data-off="${i}">Відкликати</button>`
-      : `<button class="btn" type="button" data-on="${i}">Видати нове посилання</button>`}</div>
+      : `<button class="btn" type="button" data-on="${i}">Видати нове посилання</button><button class="btn danger" type="button" data-rm="${i}">Прибрати зі списку</button>`}</div>
     <code>${on ? esc(linkOf(a)) : 'Посилання не діє'}</code></div>`;
   }).join('');
   const adm = adminsList.map((a, i) => `<div class="acc-row"><span class="av">${esc((a.name || '?')[0])}</span>
@@ -1304,6 +1347,11 @@ async function openAccess(refetch = true) {
       const a = ix('off');
       const ok = await confirmBox({ title: 'Відкликати доступ?', text: `${a.name} більше не зможе відкрити родовід за своїм посиланням. Нове посилання можна видати пізніше.`, ok: 'Відкликати', danger: true });
       if (ok) accessCall({ id: a.id, active: false }, `${a.name} більше не має доступу`); else openAccess(false);
+    }
+    if (t.dataset.rm != null) {
+      const a = ix('rm');
+      const ok = await confirmBox({ title: 'Прибрати зі списку?', text: `Рядок «${a.name}» зникне з доступів. Посилання вже не діє; якщо знадобиться, створіть нове.`, ok: 'Прибрати', danger: true });
+      if (ok) accessCall({ id: a.id, remove: true }, `«${a.name}» прибрано зі списку`); else openAccess(false);
     }
     if (t.dataset.on != null) { const a = ix('on'); accessCall({ id: a.id, reissue: true }, `Нове посилання для: ${a.name}. Старе більше не діє.`); }
     if (t.dataset.adel != null) {
