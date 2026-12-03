@@ -289,6 +289,12 @@ fieldset.fld{border:0;padding:0;margin:0}
 .acc-row .mid{display:grid;gap:4px;min-width:0}
 .acc-row .meta{font-size:calc(12.5px*var(--fs));color:var(--muted)}
 .acc-row .meta b{color:var(--ink);font-weight:600}
+.hide-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.hchip{display:inline-flex;align-items:center;gap:2px;background:rgba(229,72,77,.12);color:var(--danger);border-radius:99px;padding:3px 4px 3px 10px;font-weight:600}
+.hchip button{border:0;background:none;color:inherit;width:22px;height:22px;border-radius:50%;font-size:16px;line-height:1}
+.hchip button:hover{background:rgba(229,72,77,.16)}
+.hcheck{display:flex;gap:6px;align-items:center}
+.hcheck input{accent-color:var(--accent)}
 .acc-row .meta select{border:0;background:var(--card);border-radius:8px;padding:4px 6px;font-weight:600;max-width:100%;font-size:inherit}
 .acc .acc-row{grid-template-columns:36px minmax(0,1fr) auto}
 .acc .acc-row code{grid-column:1/-1}
@@ -524,7 +530,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let P = {}, focus = null, selected = null, editing = false, editNew = false, editBase = null, editKind = null;
 let role = 'viewer', realRole = 'viewer', me = null, version = 0, undo = [], preview = null, backupSettings = null;
-const can = () => role !== 'viewer';
+const can = () => role !== 'viewer' && !preview;   // «Як бачить» — лише перегляд, без змін
 
 function person(id, given, surname, sex, born, died, extra = {}) {
   return Object.assign({ id, given: given || '', surname: surname || '', sex, born: String(born || ''), died: String(died || ''),
@@ -1337,6 +1343,32 @@ async function accessCall(item, msg) {
   toast('Зберігаю…', 15000);
   try { await api('accessSave', { item }); await openAccess(); if (msg) toast(msg); } catch (e) { fail(e); }
 }
+/* Приховані гілки для посилання: та сама логіка, що на сервері (тут — лише для підказок і «Як бачить»). */
+function hiddenSetLocal(roots) {
+  const H = new Set(); const kids = {};
+  Object.values(P).forEach(p => [p.father, p.mother].forEach(x => { if (x && P[x]) (kids[x] = kids[x] || []).push(p.id); }));
+  const stack = roots.filter(id => P[id]);
+  while (stack.length) { const id = stack.pop(); if (H.has(id)) continue; H.add(id); (kids[id] || []).forEach(k => stack.push(k)); }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    [...H].forEach(h => spousesOf(h).forEach(sId => {
+      if (H.has(sId)) return; const q = P[sId];
+      const vis = [q.father, q.mother].some(x => x && P[x] && !H.has(x)) || (kids[sId] || []).some(k => !H.has(k)) || spousesOf(sId).some(x => !H.has(x));
+      if (!vis) { H.add(sId); changed = true; }
+    }));
+  }
+  return H;
+}
+const hideIdsOf = a => String(a.hide || '').split(',').filter(id => id && P[id]);
+function hideRow(a, i, ppl) {
+  const ids = hideIdsOf(a), H = hiddenSetLocal(ids);
+  return `<div class="meta hide-row"><span>Приховати гілки:</span>
+      ${ids.map(id => `<span class="hchip">${esc(fullName(P[id]))} і нащадки<button type="button" data-unhide="${i}" data-pid="${id}" aria-label="Показувати гілку ${esc(fullName(P[id]))}">×</button></span>`).join('')}
+      <select data-hide="${i}" aria-label="Приховати гілку людини"><option value="">+ приховати гілку людини</option>${ppl.filter(p => !ids.includes(p.id)).map(p => `<option value="${p.id}">${esc(fullName(p))}</option>`).join('')}</select></div>
+    ${ids.length ? `<div class="meta">Не бачить ${H.size} ${pl(H.size, 'особу', 'особи', 'осіб')}: ${esc([...H].slice(0, 6).map(id => fullName(P[id])).join(', '))}${H.size > 6 ? '…' : ''}</div>
+    <label class="meta hcheck" for="ht-${i}"><input type="checkbox" id="ht-${i}" data-htag="${i}" ${a.hideTagged !== '0' ? 'checked' : ''}> ховати й спільні фото, де позначено когось із прихованих</label>` : ''}`;
+}
 async function openAccess(refetch = true) {
   if (refetch) { try { const r = await api('accessList'); accessItems = r.items; adminsList = r.admins; } catch (e) { return fail(e); } }
   const ppl = Object.values(P).sort((x, y) => fullName(x).localeCompare(fullName(y), 'uk'));
@@ -1348,7 +1380,8 @@ async function openAccess(refetch = true) {
     <div class="mid"><div class="nm">${esc(a.name)}<span class="tag ${on ? a.role : 'off'}">${on ? ROLE_LABEL[a.role] : 'відкликано'}</span></div>
       <div class="meta">Останній вхід: <b>${esc(seen)}</b></div>
       <label class="meta" for="rl-${i}">Може: <select id="rl-${i}" data-role="${i}"><option value="viewer" ${a.role === 'viewer' ? 'selected' : ''}>лише переглядати</option><option value="editor" ${a.role === 'editor' ? 'selected' : ''}>переглядати й дописувати</option></select></label>
-      <label class="meta" for="st-${i}">Дерево відкривається з: <select id="st-${i}" data-start="${i}">${opts(a.start)}</select></label></div>
+      <label class="meta" for="st-${i}">Дерево відкривається з: <select id="st-${i}" data-start="${i}">${opts(a.start)}</select></label>
+      ${hideRow(a, i, ppl)}</div>
     <div class="bt"><button class="btn" type="button" data-as="${i}" title="Подивитися так, як бачить ${esc(a.name)}">Як бачить</button>
       ${on ? `<button class="btn" type="button" data-cp="${i}">Копіювати</button><button class="btn danger" type="button" data-off="${i}">Відкликати</button>`
       : `<button class="btn" type="button" data-on="${i}">Видати нове посилання</button><button class="btn danger" type="button" data-rm="${i}">Прибрати зі списку</button>`}</div>
@@ -1382,6 +1415,10 @@ async function openAccess(refetch = true) {
       if (a.active !== '1') return showClosedPreview(a);
       startPreview(a);
     }
+    if (t.dataset.unhide != null) {
+      const a = ix('unhide'), pid = t.dataset.pid;
+      return accessCall({ id: a.id, hide: hideIdsOf(a).filter(x => x !== pid) }, `${a.name} знову бачить гілку: ${fullName(P[pid])}`);
+    }
     if (t.dataset.cp != null) { const a = ix('cp'); try { await navigator.clipboard.writeText(linkOf(a)); toast('Посилання скопійовано. Надішліть його ' + a.name); } catch (er) { toast('Не вдалося скопіювати. Виділіть посилання й скопіюйте вручну.'); } }
     if (t.dataset.off != null) {
       const a = ix('off');
@@ -1403,6 +1440,11 @@ async function openAccess(refetch = true) {
   });
   ov.addEventListener('change', e => {
     const t = e.target;
+    if (t.dataset.hide != null && t.value) {
+      const a = accessItems[+t.dataset.hide], ids = hideIdsOf(a).concat(t.value);
+      return accessCall({ id: a.id, hide: ids }, `${a.name} більше не бачить гілку: ${fullName(P[t.value])}`);
+    }
+    if (t.dataset.htag != null) { const a = accessItems[+t.dataset.htag]; return accessCall({ id: a.id, hideTagged: t.checked }, 'Збережено'); }
     if (t.dataset.start != null) { const a = accessItems[+t.dataset.start]; accessCall({ id: a.id, start: t.value }, `${a.name}: стартова людина збережена`); }
     if (t.dataset.role != null) { const a = accessItems[+t.dataset.role]; accessCall({ id: a.id, role: t.value }, `${a.name}: права змінено`); }
   });
@@ -1430,12 +1472,29 @@ async function openAccess(refetch = true) {
 function startPreview(a) {
   preview = { name: a.name, role: a.role };
   role = a.role; editing = false; panel.hidden = true; selected = null;
+  const ids = hideIdsOf(a);
+  if (ids.length) {
+    // показуємо рівно те, що віддасть сервер: без прихованих людей, їхніх шлюбів і фото
+    const H = hiddenSetLocal(ids), copy = JSON.parse(JSON.stringify(P)), out = {};
+    Object.values(copy).forEach(q => {
+      if (H.has(q.id)) return;
+      if (H.has(q.father)) q.father = null; if (H.has(q.mother)) q.mother = null;
+      q.spouses = q.spouses.filter(x => !H.has(x));
+      Object.keys(q.mar || {}).forEach(x => { if (H.has(x)) delete q.mar[x]; });
+      const main = q.photos[q.main];
+      q.photos = q.photos.filter(ph => !(a.hideTagged !== '0' && (ph.tags || []).some(x => H.has(x)))).map(ph => Object.assign(ph, { tags: (ph.tags || []).filter(x => !H.has(x)) }));
+      q.main = Math.max(main ? q.photos.findIndex(ph => ph.id === main.id) : -1, q.photos.length ? 0 : -1);
+      out[q.id] = q;
+    });
+    P = out;
+  }
   applyRoleUi();
   if (a.start && P[a.start]) setFocus(a.start); else render();
   toast(`Так бачить ${a.name}`);
 }
 function endPreview() {
-  preview = null; role = realRole; applyRoleUi(); render(); if (selected) renderPanel();
+  preview = null; role = realRole; selected = null; panel.hidden = true; applyRoleUi();
+  loadData().catch(fail);   // повертаємо повне дерево з сервера
 }
 function showClosedPreview(a) {
   $('#modalRoot').innerHTML = `<div class="closed" role="dialog" aria-modal="true" aria-labelledby="clT">
@@ -1723,7 +1782,7 @@ function applyRoleUi() {
   $('#whoAv').textContent = (nm[0] || '?').toUpperCase();
   $('#whoName').textContent = nm ? `${nm} · ${ROLE_LABEL[role]}` : '';
   $('#previewBar').hidden = !preview;
-  if (preview) $('#previewName').textContent = `${preview.name} (${ROLE_LABEL[preview.role]})`;
+  if (preview) $('#previewName').textContent = `${preview.name} (${ROLE_LABEL[preview.role]}), лише перегляд`;
 }
 function gateHtml(inner) { const g = $('#gate'); g.innerHTML = `<div class="closed-card">${inner}</div>`; g.hidden = false; }
 function hideGate() { $('#gate').hidden = true; $('#gate').innerHTML = ''; }
@@ -1790,7 +1849,7 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--top-h', (
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(recenter);
 /* Сторінка сама підтягує чужі зміни: раз на хвилину питає номер версії. */
 async function poll() {
-  if (!me || document.hidden || editing || uploading || lb || $('#modalRoot').innerHTML) return;
+  if (!me || preview || document.hidden || editing || uploading || lb || $('#modalRoot').innerHTML) return;
   try { const r = await api('ping'); if (r.version !== version) await loadData(); } catch (e) {}
 }
 setInterval(poll, 60000);
