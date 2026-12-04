@@ -799,7 +799,7 @@ async function loadData(first) {
   stampOf = {}; Object.values(P).forEach(p => { stampOf[p.id] = p.updated || ''; });
   const saved = store.get('rodovid-focus');
   if (!P[focus]) focus = (P[saved] && saved) || (P[me.start] && me.start) || Object.keys(P)[0] || null;
-  if (selected && !P[selected]) { selected = null; panel.hidden = true; }
+  if (selected && !P[selected]) { selected = null; panel.hidden = true; editing = false; editNew = false; }
   applyRoleUi(); render(); refreshDatesBadge(); refreshChecks();
   if (selected && !editing) renderPanel();
   if (first) { hideGate(); requestAnimationFrame(() => focus && centerOn(focus, .85, true)); greetToday(); maybeInstallBar(); }
@@ -1922,7 +1922,8 @@ function select(id) {
   // якщо зберегти не можна (немає імені, неправильна дата) — лишаємось у формі з підказкою
   if (editing && selected !== id) {
     const f = $('#editForm');
-    if (f) { f.requestSubmit(); if (editing) return; }
+    if (f && !panel.hidden) { f.requestSubmit(); if (editing) return; }
+    else if (editing) cancelEdit();   // форми на екрані немає — «завислий» стан не блокує роботу
   }
   if (!P[id]) return;
   editing = false; selected = id; render(); renderPanel();
@@ -2154,7 +2155,8 @@ panel.addEventListener('click', async e => {
   const th = e.target.closest('[data-ph]'); if (th) return openLb(selected, +th.dataset.ph);
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act, p = P[selected];
-  if (act === 'close') { panel.hidden = true; selected = null; render(); }
+  // хрестик під час заповнення — те саме, що «Скасувати»: інакше форма лишалась «відкритою» невидимо й блокувала кліки
+  if (act === 'close') { if (editing) cancelEdit(); panel.hidden = true; selected = null; render(); }
   if (act === 'focus') setFocus(p.id);
   if (act === 'self') setSelf(p.id);
   if (act === 'edit') { editing = true; editNew = false; renderPanel(); }
@@ -3112,7 +3114,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204165337';
+const BUILD = '20261204170528';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
