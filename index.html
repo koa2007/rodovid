@@ -1591,7 +1591,7 @@ svg.addEventListener('pointerup', endBundle, true); svg.addEventListener('pointe
 svg.addEventListener('pointerdown', e => {
   cancelAnimationFrame(anim);
   svg.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pts.size === 1) { pan = { x: e.clientX, y: e.clientY, vx: V.x, vy: V.y }; moved = false; downNode = e.target.closest('.node'); downMar = e.target.closest('.mar'); }
+  if (pts.size === 1) { pan = { x: e.clientX, y: e.clientY, vx: V.x, vy: V.y, shift: e.shiftKey }; moved = false; downNode = e.target.closest('.node'); downMar = e.target.closest('.mar'); }
   else if (pts.size === 2) {
     const [a, b] = [...pts.values()]; const r = svg.getBoundingClientRect();
     pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: V.k, cx: (a.x + b.x) / 2 - r.left, cy: (a.y + b.y) / 2 - r.top, vx: V.x, vy: V.y };
@@ -1610,7 +1610,7 @@ svg.addEventListener('pointermove', e => {
     if (Math.abs(dx) + Math.abs(dy) > 4) {
       moved = true;
       // мишкою по картці (у редактора) — тягнемо картку, а не дерево
-      if (downNode && e.pointerType === 'mouse' && me && !editing) { startCard(downNode, pan, e.shiftKey); pan = null; moveCard(e); return; }
+      if (downNode && e.pointerType === 'mouse' && me && !editing) { startCard(downNode, pan, e.shiftKey || pan.shift); pan = null; moveCard(e); return; }
       svg.classList.add('grabbing');
     }
     if (moved) { V.x = pan.vx + dx; V.y = pan.vy + dy; apply(); }
@@ -2926,7 +2926,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204130849';
+const BUILD = '20261204131056';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
