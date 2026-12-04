@@ -865,6 +865,11 @@ function siblingsOf(id) {
 
 /* ---------- layout: focus's parents' family below, ancestors above ---------- */
 function curve(x1, y1, x2, y2) { const k = (y2 - y1) * .55; return `M${x1} ${y1}C${x1} ${y1 + k} ${x2} ${y2 - k} ${x2} ${y2}`; }
+/* Точка на тій самій кривій (t від 0 до 1) — для кружків-кінців, щоб вони сиділи на лінії, а не під картками. */
+function curveAt(x1, y1, x2, y2, t) {
+  const k = (y2 - y1) * .55, u = 1 - t, c1y = y1 + k, c2y = y2 - k;
+  return [u * u * u * x1 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x2, u * u * u * y1 + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * y2];
+}
 /* Лінії між картками за їхніми остаточними місцями: подружжя, батьки → діти, «пучки» дітей. */
 function geometry(pos) {
   let d = ''; const hearts = [], bundles = [], cpl = new Map(), links = [];
@@ -907,10 +912,10 @@ function geometry(pos) {
   });
   // «пучок» дітей: пара — на лінії подружжя; один із батьків, у якого є подружжя, — під його карткою
   groups.forEach(g => {
-    if (g.pair) bundles.push({ x: g.o[0], y: g.o[1] + 14, pid: g.pair[0], other: g.pair[1], kids: g.kids });
+    if (g.pair) bundles.push({ x: g.o[0], y: g.o[1] + 22, pid: g.pair[0], other: g.pair[1], kids: g.kids });
     else if (spousesOf(g.pid).length) {
       const single = g.kids.filter(k => !P[otherParent(P[k], g.pid)]);
-      if (single.length) bundles.push({ x: g.o[0], y: g.o[1] + 14, pid: g.pid, other: '', kids: single });
+      if (single.length) bundles.push({ x: g.o[0], y: g.o[1] + 22, pid: g.pid, other: '', kids: single });
     }
   });
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -1207,8 +1212,8 @@ function render() {
 function linksHtml(L) {
   const ed = can();
   return L.links.map(l => `<g class="lnk" data-k="${l.k}" data-fa="${l.fa}" data-mo="${l.mo}"><path class="ln" d="${l.path}"/>${ed ? `<path class="ln-hit" d="${l.path}"/>
-    <circle class="ln-end" data-end="top" cx="${l.o[0]}" cy="${l.o[1] + 8}" r="6"><title>Перетягніть на іншу людину — вона стане батьком чи матірʼю. На вільне місце — відʼєднати</title></circle>
-    <circle class="ln-end" data-end="bot" cx="${l.t[0]}" cy="${l.t[1] - 10}" r="6"><title>Перетягніть на іншу людину — вона стане дитиною цих батьків. На вільне місце — відʼєднати</title></circle>` : ''}</g>`).join('');
+    <circle class="ln-end" data-end="top" cx="${curveAt(l.o[0], l.o[1], l.t[0], l.t[1], .38)[0]}" cy="${curveAt(l.o[0], l.o[1], l.t[0], l.t[1], .38)[1]}" r="6"><title>Перетягніть на іншу людину — вона стане батьком чи матірʼю. На вільне місце — відʼєднати</title></circle>
+    <circle class="ln-end" data-end="bot" cx="${curveAt(l.o[0], l.o[1], l.t[0], l.t[1], .86)[0]}" cy="${curveAt(l.o[0], l.o[1], l.t[0], l.t[1], .86)[1]}" r="6"><title>Перетягніть на іншу людину — вона стане дитиною цих батьків. На вільне місце — відʼєднати</title></circle>` : ''}</g>`).join('');
 }
 function heartsHtml(L) {
   return L.hearts.map(h => {
@@ -1220,7 +1225,7 @@ function heartsHtml(L) {
 }
 function bundlesHtml(L) {
   return can() ? L.bundles.map(b => `<g class="bundle" data-bundle="${b.pid}|${b.kids.join(',')}|${b.other}" transform="translate(${b.x},${b.y})" role="img" aria-label="Перетягніть на лінію між батьками, щоб діти стали спільними для пари">
-      <title>${b.other ? 'Перетягніть на картку одного з батьків — діти залишаться лише в нього; на іншу лінію подружжя — перейдуть до тієї пари' : 'Перетягніть на лінію між батьками — діти стануть спільними для пари'}</title><circle class="b-hit" r="16"/><circle class="b-dot" r="8"/><path class="b-ic" d="M-3.5 -1.5L0 -5L3.5 -1.5M-3.5 1.5L0 5L3.5 1.5"/></g>`).join('') : '';
+      <title>${b.other ? 'Перетягніть на картку одного з батьків — діти залишаться лише в нього; на іншу лінію подружжя — перейдуть до тієї пари' : 'Перетягніть на лінію між батьками — діти стануть спільними для пари'}</title><circle class="b-hit" r="10"/><circle class="b-dot" r="8"/><path class="b-ic" d="M-3.5 -1.5L0 -5L3.5 -1.5M-3.5 1.5L0 5L3.5 1.5"/></g>`).join('') : '';
 }
 /* Під час перетягування картки — лінії тягнуться за нею. */
 function redrawLines() {
@@ -2761,7 +2766,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204114145';
+const BUILD = '20261204114308';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
