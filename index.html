@@ -525,6 +525,7 @@ fieldset.fld{border:0;padding:0;margin:0}
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-magic" viewBox="0 0 24 24"><path d="M4 20L16 8"/><path d="M14 6l4 4"/><path d="M19 3v4M17 5h4M7 3v2M6 4h2M20 14v2M19 15h2"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
@@ -618,6 +619,7 @@ fieldset.fld{border:0;padding:0;margin:0}
     <span class="sep"></span>
     <button type="button" id="zAll"><svg class="i"><use href="#i-fit"/></svg><span class="lbl">Усе дерево</span></button>
     <button type="button" id="zFocus"><svg class="i"><use href="#i-target"/></svg><span class="lbl">До центру</span></button>
+    <button type="button" id="zReset" title="Повернути автоматичне розташування карток у цьому виді" aria-label="Розташувати автоматично" hidden><svg class="i"><use href="#i-magic"/></svg><span class="lbl">Автоматично</span></button>
     <span class="sep zb-opt"></span>
     <button type="button" id="zFollow" class="rel-tg zb-opt" role="switch" aria-checked="false" title="Пересувати дерево так, щоб людина, на яку натиснули, була посередині"><span class="sw" aria-hidden="true"></span><span class="lbl">Центрувати по кліку</span></button>
     <button type="button" id="zCous" class="rel-tg zb-opt" role="switch" aria-checked="false" title="Показувати дітей дядьків і тіток"><span class="sw" aria-hidden="true"></span><span class="lbl">Двоюрідні</span></button>
@@ -732,7 +734,7 @@ function fromServer(d) {
 async function loadData(first) {
   const d = await api('load');
   me = d.me; realRole = me.role; if (!preview) role = realRole; version = d.version; backupSettings = d.backup || null;
-  if (!preview) applyServerPrefs(me.prefs || {});
+  if (!preview) { applyServerPrefs(me.prefs || {}); if (me.layout) { LAYOUT = me.layout; store.set('rodovid-layout', JSON.stringify(LAYOUT)); } }
   P = fromServer(d);
   stampOf = {}; Object.values(P).forEach(p => { stampOf[p.id] = p.updated || ''; });
   const saved = store.get('rodovid-focus');
@@ -857,6 +859,53 @@ function siblingsOf(id) {
 
 /* ---------- layout: focus's parents' family below, ancestors above ---------- */
 function curve(x1, y1, x2, y2) { const k = (y2 - y1) * .55; return `M${x1} ${y1}C${x1} ${y1 + k} ${x2} ${y2 - k} ${x2} ${y2}`; }
+/* Лінії між картками за їхніми остаточними місцями: подружжя, батьки → діти, «пучки» дітей. */
+function geometry(pos) {
+  let d = ''; const hearts = [], bundles = [], cpl = new Map();
+  const key = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+  const ids = [...pos.keys()];
+  ids.forEach(a => spousesOf(a).forEach(b => {
+    if (!pos.has(b) || cpl.has(key(a, b))) return;
+    const A = pos.get(a), Bp = pos.get(b), [la, rb] = A.x <= Bp.x ? [a, b] : [b, a], Lp = pos.get(la), Rp = pos.get(rb);
+    let path, hx, hy, o;
+    if (Math.abs(Lp.y - Rp.y) < 2 && Rp.x - (Lp.x + W) > -1) {
+      const y = Lp.y + H / 2;
+      const between = ids.some(id => id !== a && id !== b && Math.abs(pos.get(id).y - Lp.y) < 2 && pos.get(id).x > Lp.x && pos.get(id).x < Rp.x);
+      if (!between) { path = `M${Lp.x + W} ${y}H${Rp.x}`; hx = (Lp.x + W + Rp.x) / 2; hy = y; o = [hx, hy]; }
+      else { const x1 = Lp.x + W * .7, x2 = Rp.x + W * .3, y0 = Lp.y; path = `M${x1} ${y0}C${x1} ${y0 - 40} ${x2} ${y0 - 40} ${x2} ${y0}`; hx = (x1 + x2) / 2; hy = y0 - 30; o = [Rp.x + W / 2, Rp.y + H]; }
+    } else if (Rp.x - (Lp.x + W) > 20) {
+      const x1 = Lp.x + W, y1 = Lp.y + H / 2, x2 = Rp.x, y2 = Rp.y + H / 2, mx = (x1 + x2) / 2;
+      path = `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`; hx = mx; hy = (y1 + y2) / 2; o = [hx, hy];
+    } else {   // одна над одною — зʼєднуємо низ верхньої з верхом нижньої
+      const [T, Bt] = Lp.y <= Rp.y ? [Lp, Rp] : [Rp, Lp], x1 = T.x + W / 2, y1 = T.y + H, x2 = Bt.x + W / 2, y2 = Bt.y;
+      path = curve(x1, y1, x2, y2); hx = (x1 + x2) / 2; hy = (y1 + y2) / 2; o = [hx, hy];
+    }
+    cpl.set(key(a, b), o);
+    hearts.push({ x: hx, y: hy, a: la, b: rb, m: marOf(la, rb), d: path });
+  }));
+  const groups = new Map();
+  ids.forEach(k => {
+    const q = P[k], fa = q.father && pos.has(q.father) ? q.father : null, mo = q.mother && pos.has(q.mother) ? q.mother : null;
+    if (!fa && !mo) return;
+    const K = pos.get(k); let o, gk;
+    if (fa && mo && cpl.has(key(fa, mo))) { o = cpl.get(key(fa, mo)); gk = key(fa, mo); }
+    else { const pid = fa && mo ? (Math.abs(pos.get(fa).x - K.x) <= Math.abs(pos.get(mo).x - K.x) ? fa : mo) : (fa || mo), pp = pos.get(pid); o = [pp.x + W / 2, pp.y + H]; gk = pid; }
+    d += curve(o[0], o[1], K.x + W / 2, K.y);
+    if (!groups.has(gk)) groups.set(gk, { o, kids: [], pair: gk.includes('|') ? gk.split('|') : null, pid: gk.includes('|') ? null : gk });
+    groups.get(gk).kids.push(k);
+  });
+  // «пучок» дітей: пара — на лінії подружжя; один із батьків, у якого є подружжя, — під його карткою
+  groups.forEach(g => {
+    if (g.pair) bundles.push({ x: g.o[0], y: g.o[1] + 14, pid: g.pair[0], other: g.pair[1], kids: g.kids });
+    else if (spousesOf(g.pid).length) {
+      const single = g.kids.filter(k => !P[otherParent(P[k], g.pid)]);
+      if (single.length) bundles.push({ x: g.o[0], y: g.o[1] + 14, pid: g.pid, other: '', kids: single });
+    }
+  });
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  pos.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x + W); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y + H); });
+  return { d, dc: '', hearts, bundles, minX, maxX, minY, maxY };
+}
 function layout() {
   const pos = new Map(); let d = '', dc = ''; const hearts = [], bundles = [];
   const f = P[focus];
@@ -974,9 +1023,11 @@ function layout() {
     const bound = (Math.min(ra.x, rb.x) + W + Math.max(ra.x, rb.x)) / 2;
     placeAnc(l, 'left', bound, 0); placeAnc(r, 'right', bound, 0);
   } else { placeAnc(root.id, 'center', 0, 0); if (rb) placeAnc(otherId, 'center', 0, 0); }
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  pos.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x + W); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y + H); });
-  return { pos, d, dc, hearts, bundles, minX, maxX, minY, maxY };
+  // власні зсуви людини для цього виду; лінії будуємо ПІСЛЯ них — за остаточними місцями карток
+  const auto = new Map([...pos].map(([id, p]) => [id, { x: p.x, y: p.y }]));
+  const offs = LAYOUT[focus] || {};
+  pos.forEach((p, id) => { const o = offs[id]; if (o) { p.x += o[0]; p.y += o[1]; } });
+  return Object.assign({ pos, auto }, geometry(pos));
 }
 
 /* Імʼя, по батькові й прізвище — окремими рядками; задовгий рядок зменшується, щоб влізти цілком (до 10 px), і лише потім обрізається. */
@@ -1100,6 +1151,7 @@ function render() {
     return;
   }
   L = layout();
+  $('#zReset').hidden = !LAYOUT[focus];   // «Автоматично» — лише коли в цьому виді є переставлені картки
   let nodes = '';
   const RL = relLabels();
   L.pos.forEach((p, id) => {
@@ -1127,15 +1179,26 @@ function render() {
   });
   /* Подружжя — просто лінія (сердечко прибрали на прохання Igor 04.12.2026). Цивільний шлюб — пунктир, розлучення — бліда переривчаста.
      По лінії можна клікнути (дані шлюбу) і на неї кидати пучок дітей чи картку — тому широка невидима зона й кружок під час наведення. */
-  const hearts = L.hearts.map(h => {
+  const hearts = heartsHtml(L);
+  const bundles = bundlesHtml(L);
+  vp.innerHTML = `<g class="edges"><path id="gEdges" d="${L.d}"/></g><g id="gHearts">${hearts}</g><g>${nodes}</g><g id="gBundles">${bundles}</g><path class="b-ghost" id="bGhost" d=""/>`;
+}
+function heartsHtml(L) {
+  return L.hearts.map(h => {
     const div = h.m.end === 'divorce' || h.m.end === 'apart', civ = h.m.kind === 'civil', y1 = marYears(h.m);
     return `<g class="mar${div ? ' div' : ''}${civ ? ' civil' : ''}" data-mar="${h.a}|${h.b}" tabindex="0" role="button" aria-label="${civ ? 'Цивільний шлюб' : 'Шлюб'}: ${esc(fullName(P[h.a]))} і ${esc(fullName(P[h.b]))}">
       <path class="mline" d="${h.d}"/><path class="mhit" d="${h.d}"/>
       <g transform="translate(${h.x},${h.y})">${y1 ? `<text class="myr" y="-9" text-anchor="middle">${y1}</text>` : ''}<circle class="knot" r="7"/></g></g>`;
   }).join('');
-  const bundles = can() ? L.bundles.map(b => `<g class="bundle" data-bundle="${b.pid}|${b.kids.join(',')}|${b.other}" transform="translate(${b.x},${b.y})" role="img" aria-label="Перетягніть на лінію між батьками, щоб діти стали спільними для пари">
+}
+function bundlesHtml(L) {
+  return can() ? L.bundles.map(b => `<g class="bundle" data-bundle="${b.pid}|${b.kids.join(',')}|${b.other}" transform="translate(${b.x},${b.y})" role="img" aria-label="Перетягніть на лінію між батьками, щоб діти стали спільними для пари">
       <title>${b.other ? 'Перетягніть на картку одного з батьків — діти залишаться лише в нього; на іншу лінію подружжя — перейдуть до тієї пари' : 'Перетягніть на лінію між батьками — діти стануть спільними для пари'}</title><circle class="b-hit" r="16"/><circle class="b-dot" r="8"/><path class="b-ic" d="M-3.5 -1.5L0 -5L3.5 -1.5M-3.5 1.5L0 5L3.5 1.5"/></g>`).join('') : '';
-  vp.innerHTML = `<g class="edges"><path d="${L.d}"/></g>${hearts}<g>${nodes}</g>${bundles}<path class="b-ghost" id="bGhost" d=""/>`;
+}
+/* Під час перетягування картки — лінії тягнуться за нею. */
+function redrawLines() {
+  Object.assign(L, geometry(L.pos));
+  $('#gEdges').setAttribute('d', L.d); $('#gHearts').innerHTML = heartsHtml(L); $('#gBundles').innerHTML = bundlesHtml(L);
 }
 
 /* ---------- viewport: pan / zoom ---------- */
@@ -1183,23 +1246,35 @@ let cdrag = null;
 function startCard(g, p0) {
   const id = g.dataset.id, pos = L.pos.get(id);
   g.parentNode.appendChild(g); g.classList.add('dragging');
-  cdrag = { id, g, sx: p0.x, sy: p0.y, x: pos.x, y: pos.y, over: null };
+  cdrag = { id, g, sx: p0.x, sy: p0.y, x: pos.x, y: pos.y, over: null, nx: pos.x, ny: pos.y };
 }
 function cardTarget(e, c) {
+  if (!can()) return null;   // хто лише дивиться — може тільки переставляти картки у своєму дереві
   const m = marAt(e);
   if (m) return m.dataset.mar.split('|').includes(c.id) ? null : m;
   const n = nodeAt(e); if (!n || n.dataset.id === c.id) return null;
   return spousesOf(c.id).includes(n.dataset.id) || siblingsOf(c.id).some(q => q.id === n.dataset.id) ? n : null;
 }
 function moveCard(e) {
-  const c = cdrag; c.g.setAttribute('transform', `translate(${c.x + (e.clientX - c.sx) / V.k},${c.y + (e.clientY - c.sy) / V.k})`);
+  const c = cdrag; c.nx = c.x + (e.clientX - c.sx) / V.k; c.ny = c.y + (e.clientY - c.sy) / V.k;
+  c.g.setAttribute('transform', `translate(${c.nx},${c.ny})`);
+  const p = L.pos.get(c.id); p.x = c.nx; p.y = c.ny; redrawLines();
   const t = cardTarget(e, c);
   if (c.over !== t) { if (c.over) c.over.classList.remove('drop'); if (t) t.classList.add('drop'); c.over = t; }
 }
 async function dropCard(e, c) {
   if (c.over) c.over.classList.remove('drop');
   const t = e.type === 'pointercancel' ? null : cardTarget(e, c);
-  if (!t) { render(); if (e.type !== 'pointercancel') toast('Картку можна покласти на брата чи сестру (змінити порядок), на іншу сторону від чоловіка чи дружини або на лінію між батьками'); return; }
+  if (!t) {
+    // кинули на вільне місце — картка лишається тут; запамʼятовуємо зсув від автоматичного місця (для цього виду)
+    if (e.type !== 'pointercancel') {
+      const a = L.auto.get(c.id), dx = Math.round(c.nx - a.x), dy = Math.round(c.ny - a.y), v = LAYOUT[focus] = LAYOUT[focus] || {};
+      if (Math.abs(dx) < 2 && Math.abs(dy) < 2) delete v[c.id]; else v[c.id] = [dx, dy];
+      if (!Object.keys(v).length) delete LAYOUT[focus];
+      saveLayout();
+    }
+    render(); return;
+  }
   const me = P[c.id];
   if (t.classList.contains('node') && siblingsOf(c.id).some(q => q.id === t.dataset.id)) {
     // брат/сестра: поставити ліворуч чи праворуч від того, на кого кинули; порядок запамʼятовується для всіх
@@ -1303,7 +1378,7 @@ svg.addEventListener('pointermove', e => {
     if (Math.abs(dx) + Math.abs(dy) > 4) {
       moved = true;
       // мишкою по картці (у редактора) — тягнемо картку, а не дерево
-      if (downNode && e.pointerType === 'mouse' && can() && !editing) { startCard(downNode, pan); pan = null; moveCard(e); return; }
+      if (downNode && e.pointerType === 'mouse' && me && !editing) { startCard(downNode, pan); pan = null; moveCard(e); return; }
       svg.classList.add('grabbing');
     }
     if (moved) { V.x = pan.vx + dx; V.y = pan.vy + dy; apply(); }
@@ -1332,6 +1407,7 @@ const zoomCenter = f => { const r = svg.getBoundingClientRect(), b = viewBox(); 
 $('#zIn').onclick = () => zoomCenter(1.25);
 $('#zOut').onclick = () => zoomCenter(1 / 1.25);
 $('#zAll').onclick = fitAll;
+$('#zReset').onclick = resetLayout;
 $('#zFocus').onclick = () => L && centerOn(selected && L.pos.has(selected) ? selected : focus, .85);
 /* text size: remembered per viewer */
 const FS = [.85, 1, 1.2, 1.4, 1.65], FS_BASE = 1.1;
@@ -1356,6 +1432,20 @@ $('#emptyAdd').onclick = () => {
   render(); renderPanel();
 };
 function setFocus(id) { focus = id; store.set('rodovid-focus', id); render(); centerOn(id); if (selected) renderPanel(); }
+/* Власне розташування карток: { idВиду(focus): { idКартки: [dx, dy] } } — зсув від автоматичного місця.
+   Зберігається на сервері за людиною (у кожного родича своє дерево), у браузері — запасна копія. */
+let LAYOUT = (() => { try { return JSON.parse(store.get('rodovid-layout') || '{}') || {}; } catch (e) { return {}; } })();
+let layoutT = null;
+function saveLayout() {
+  store.set('rodovid-layout', JSON.stringify(LAYOUT));
+  if (!me || preview) return;
+  clearTimeout(layoutT);
+  layoutT = setTimeout(() => { api('layoutSave', { layout: LAYOUT }).catch(e => fail(e)); }, 600);
+}
+function resetLayout() {
+  if (!LAYOUT[focus]) { toast('Цей вид і так розташований автоматично'); return; }
+  delete LAYOUT[focus]; saveLayout(); render(); fitAll(); toast('Картки цього виду розташовано автоматично');
+}
 /* Налаштування перегляду їдуть за людиною: зберігаються на сервері в її посиланні (на всіх пристроях однакові),
    а в браузері — лише як запасний варіант, доки сторінка не отримала дані. */
 let prefsT = null;
@@ -2518,7 +2608,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204111512';
+const BUILD = '20261204112557';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
