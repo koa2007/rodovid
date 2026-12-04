@@ -325,6 +325,26 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .chk-row .pchip{white-space:nowrap;flex:none}
 .chk-what{flex:1 1 180px;min-width:0;color:var(--ink);font-size:calc(13.5px*var(--fs))}
 .chk-what i{color:var(--muted)}
+.tour .body{gap:10px}
+.tour-art{width:100%;height:auto;max-height:190px;background:var(--soft);border-radius:16px}
+.tour-t{margin:0;font-size:calc(15px*var(--fs));line-height:1.55;color:var(--ink)}
+.tour footer{align-items:center}
+.tour-dots{display:flex;gap:6px;margin-right:auto}
+.tour-dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.tour-dots i.on{background:var(--accent);width:20px;border-radius:4px}
+.ta-card rect:first-child{fill:var(--card);stroke:var(--line);stroke-width:1.2}
+.ta-card circle{fill:var(--soft);stroke:var(--accent);stroke-width:1.5}
+.ta-card .ta-t{fill:var(--ink);opacity:.75}.ta-card .ta-s{fill:var(--muted);opacity:.5}
+.ta-card text,.ta-cap{font-size:10px;font-weight:700;fill:var(--muted)}
+.ta-ghost{opacity:.4}.ta-ghost rect:first-child{stroke-dasharray:4 3}
+.ta-target rect:first-child{stroke:var(--accent);stroke-width:2.4}
+.ta-line{fill:none;stroke:var(--muted);stroke-width:1.6}
+.ta-arrow{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:5 4}
+.ta-head{fill:var(--accent)}
+.ta-dot{fill:var(--card);stroke:var(--accent);stroke-width:2.2}
+.ta-hand path{fill:var(--ink)}
+.ta-undo rect{fill:var(--card);stroke:var(--line)}.ta-undo path{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ta-chk{fill:var(--chk)}
 .m-count{margin-left:auto;color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
 .lbl-sm{font-size:calc(12.5px*var(--fs));font-weight:600;color:var(--muted)}
 .addrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -531,6 +551,7 @@ fieldset.fld{border:0;padding:0;margin:0}
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></symbol>
   <symbol id="i-magic" viewBox="0 0 24 24"><path d="M4 20L16 8"/><path d="M14 6l4 4"/><path d="M19 3v4M17 5h4M7 3v2M6 4h2M20 14v2M19 15h2"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
@@ -594,6 +615,7 @@ fieldset.fld{border:0;padding:0;margin:0}
             <button type="button" role="menuitem" class="m-item" data-m="btnDates"><svg class="i"><use href="#i-cal"/></svg>Дати<span class="dbadge" id="datesBadge2" hidden></span></button>
             <div class="m-sep"></div>
           </div>
+          <button type="button" role="menuitem" class="m-item" id="btnTour"><svg class="i"><use href="#i-help"/></svg>Як користуватись</button>
           <button type="button" role="menuitem" class="m-item" id="btnChecks"><span class="chk-dot" aria-hidden="true"></span>Потребують перевірки<span class="m-count" id="checksCount"></span></button>
           <button type="button" role="menuitem" class="m-item" id="btnJournal"><svg class="i"><use href="#i-clock"/></svg>Журнал змін</button>
           <button type="button" role="menuitem" class="m-item" id="btnAccess"><svg class="i"><use href="#i-key"/></svg>Доступи для родичів</button>
@@ -740,7 +762,7 @@ function fromServer(d) {
 async function loadData(first) {
   const d = await api('load');
   me = d.me; realRole = me.role; if (!preview) role = realRole; version = d.version; backupSettings = d.backup || null;
-  if (!preview) { applyServerPrefs(me.prefs || {}); if (me.layout) { LAYOUT = me.layout; store.set('rodovid-layout', JSON.stringify(LAYOUT)); } }
+  if (!preview) { applyServerPrefs(me.prefs || {}); if (!tourDone && !tourAsked) { tourAsked = true; setTimeout(() => { if (!$('#modalRoot').innerHTML && !editing) openTour(); }, 900); } if (me.layout) { LAYOUT = me.layout; store.set('rodovid-layout', JSON.stringify(LAYOUT)); } }
   P = fromServer(d);
   stampOf = {}; Object.values(P).forEach(p => { stampOf[p.id] = p.updated || ''; });
   const saved = store.get('rodovid-focus');
@@ -1610,13 +1632,14 @@ let prefsT = null;
 function savePrefs() {
   if (!me || preview) return;
   clearTimeout(prefsT);
-  prefsT = setTimeout(() => { api('prefsSave', { prefs: { rel: relOn, follow, cousins: cousinsOn, fs: fsI } }).catch(() => {}); }, 800);
+  prefsT = setTimeout(() => { api('prefsSave', { prefs: { rel: relOn, follow, cousins: cousinsOn, fs: fsI, tour: tourDone } }).catch(() => {}); }, 800);
 }
 function applyServerPrefs(p) {
   if (typeof p.rel === 'boolean') { relOn = p.rel; store.set('rodovid-rel', relOn ? '1' : '0'); syncRel(); }
   if (typeof p.follow === 'boolean') { follow = p.follow; store.set('rodovid-follow', follow ? '1' : '0'); syncFollow(); }
   if (typeof p.cousins === 'boolean') { cousinsOn = p.cousins; store.set('rodovid-cousins', cousinsOn ? '1' : '0'); syncCousins(); }
   if (Number.isInteger(p.fs) && p.fs >= 0 && p.fs < FS.length) { fsI = p.fs; applyFs(false); }
+  if (p.tour === true) tourDone = true;
 }
 /* Двоюрідні брати й сестри на дереві — за перемикачем (дерево стає ширшим). */
 let cousinsOn = store.get('rodovid-cousins') !== '0';   // за замовчуванням увімкнено: інакше доданий двоюрідний «зникає» з очей
@@ -2643,6 +2666,46 @@ function openChecks() {
   ov.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { closeModal(); select(g.dataset.go); } });
 }
 $('#btnChecks').onclick = openChecks;
+/* ---------- «Як користуватись»: покрокова підказка з картинками. Один раз (позначка за людиною) і з меню. ---------- */
+let tourDone = false, tourAsked = false;
+const TA = {   // спільні шматки для схематичних картинок
+  card: (x, y, t, cls = '') => `<g class="ta-card ${cls}" transform="translate(${x},${y})"><rect width="92" height="40" rx="10"/><circle cx="18" cy="20" r="10"/><rect x="34" y="12" width="46" height="6" rx="3" class="ta-t"/><rect x="34" y="23" width="30" height="5" rx="2.5" class="ta-s"/>${t ? `<text x="46" y="-6" text-anchor="middle">${t}</text>` : ''}</g>`,
+  arrow: d => `<path class="ta-arrow" d="${d}" marker-end="url(#taHead)"/>`,
+  dot: (x, y) => `<circle class="ta-dot" cx="${x}" cy="${y}" r="6"/>`,
+};
+const TOUR = [
+  { all: true, h: 'Як рухатись по дереву',
+    t: 'Тягніть фон мишею — дерево рухається. Колесо миші — ближче чи далі. Клік по картці відкриває її, подвійний клік будує дерево від цієї людини.',
+    art: () => TA.card(40, 40) + TA.card(188, 40) + TA.card(114, 100) + `<path class="ta-line" d="M132 60H188M155 60C155 80 160 90 160 100"/>` + TA.arrow('M260 120c18-10 22-30 10-46') + `<g class="ta-hand" transform="translate(262,118)"><path d="M0 0l8 18 3-7 7-3z"/></g>` },
+  { all: true, h: 'Своє розташування карток',
+    t: 'Візьміть картку мишею й покладіть на вільне місце — вона там і залишиться, лінії підтягнуться. Так кожен складає дерево під себе, іншим ваше розташування не заважає. Кнопка «Автоматично» внизу повертає як було.',
+    art: () => TA.card(30, 70, '', 'ta-ghost') + TA.arrow('M126 90C170 90 180 50 214 46') + TA.card(212, 26) },
+  { edit: true, h: 'Батьки й діти',
+    t: 'Під лінією батьків є кружок — потягніть його на лінію між двома людьми, і діти стануть спільними для цієї пари. Наведіть мишу на лінію «батьки → дитина»: за кружки на її кінцях лінію можна перечепити до іншої людини або відʼєднати.',
+    art: () => TA.card(30, 20) + TA.card(158, 20) + `<path class="ta-line" d="M122 40H158"/>` + TA.card(94, 100) + `<path class="ta-line" d="M140 40C140 70 140 80 140 100"/>` + TA.dot(140, 66) + TA.arrow('M150 72C200 90 230 100 246 96') + TA.card(240, 82, '', 'ta-target') },
+  { edit: true, h: 'Подружжя',
+    t: 'Клік по лінії між подружжям — дати шлюбу, «Цивільний шлюб», як завершився. Кінець цієї лінії можна потягнути на іншу людину (шлюб буде з нею) або на вільне місце (прибрати шлюб). Картку дружини чи чоловіка можна поставити ліворуч або праворуч.',
+    art: () => TA.card(30, 40) + TA.card(170, 40) + `<path class="ta-line" d="M122 60H170"/>` + TA.dot(160, 60) + TA.arrow('M164 70C190 110 230 118 250 112') + TA.card(234, 104, '', 'ta-target') },
+  { edit: true, h: 'Помилились — не страшно',
+    t: 'Стрілка ↶ вгорі скасовує останню зміну — програма спершу покаже, що саме скасується. Картку, яку треба уточнити, позначте в редагуванні: «Потрібно перевірити» — їх список є в меню.',
+    art: () => `<g class="ta-undo" transform="translate(112,34)"><rect width="56" height="44" rx="12"/><path d="M20 26l-7-7 7-7M13 19h17a8 8 0 0 1 0 16h-5" /></g>` + TA.card(190, 36) + `<circle class="ta-chk" cx="272" cy="44" r="5"/>` + `<text class="ta-cap" x="140" y="104" text-anchor="middle">Скасувати</text><text class="ta-cap" x="236" y="104" text-anchor="middle">Потрібно перевірити</text>` },
+];
+function openTour(i = 0) {
+  const steps = TOUR.filter(s => s.all || (s.edit && can())), n = steps.length, st = steps[i];
+  const ov = openModal(`<div class="modal tour" role="dialog" aria-modal="true" aria-labelledby="tT">
+    <header><h2 id="tT">${st.h}</h2><button class="x" type="button" id="tX" aria-label="Закрити">${ic('x')}</button></header>
+    <div class="body"><svg class="tour-art" viewBox="0 0 340 150" role="img" aria-hidden="true"><defs><marker id="taHead" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ta-head"/></marker></defs>${st.art()}</svg>
+      <p class="tour-t">${st.t}</p></div>
+    <footer><span class="tour-dots">${steps.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</span>
+      ${i ? '<button class="btn" type="button" id="tPrev">Назад</button>' : ''}<button class="btn primary" type="button" id="tNext">${i < n - 1 ? 'Далі' : 'Зрозуміло'}</button></footer></div>`, finishTour);
+  $('#tX').onclick = () => { closeModal(); finishTour(); };
+  $('#tNext').onclick = () => { if (i < n - 1) openTour(i + 1); else { closeModal(); finishTour(); } };
+  if ($('#tPrev')) $('#tPrev').onclick = () => openTour(i - 1);
+  ov.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); finishTour(); } if (e.key === 'ArrowRight' && i < n - 1) openTour(i + 1); if (e.key === 'ArrowLeft' && i) openTour(i - 1); });
+  $('#tNext').focus();
+}
+function finishTour() { if (!tourDone) { tourDone = true; savePrefs(); } }
+$('#btnTour').onclick = () => openTour(0);
 
 /* ---------- значок на головному екрані ---------- */
 const UA = navigator.userAgent;
@@ -2750,7 +2813,7 @@ document.addEventListener('error', e => {
 }, true);
 
 /* ---------- старт ---------- */
-try { if (store.get('rodovid-help')) $('#help').hidden = true; } catch (e) {}
+$('#help').hidden = true;   // замість старої підказки в куті — покрокова «Як користуватись» (один раз і з меню)
 let touched = false;
 ['pointerdown', 'wheel'].forEach(ev => svg.addEventListener(ev, () => { touched = true; }, { passive: true }));
 const recenter = () => { if (!touched && focus && svg.getBoundingClientRect().width > 0) centerOn(selected || focus, V.k, true); };
@@ -2766,7 +2829,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204114428';
+const BUILD = '20261204115532';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
