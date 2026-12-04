@@ -1081,6 +1081,10 @@ function layout() {
         if (rowFree(gen, want)) { put(q.id, want, gen); changed = true; return; }
         put(q.id, Math.max(rightEdge(gen), [...pos.values()].filter(r => r.gen === gen).reduce((m, r) => Math.max(m, r.x + W + SG), -Infinity)), gen); changed = true; return;
       }
+      if (sp) {   // чоловік/дружина — поруч із парою, якщо там вільно (діти підтягнуться наступними кругами)
+        const s0 = pos.get(sp), near = [s0.x + W + SG, s0.x - (W + SG)].find(x => rowFree(s0.gen, x));
+        if (near != null) { put(q.id, near, s0.gen); changed = true; return; }
+      }
       const gen = sp ? pos.get(sp).gen : pos.get(par).gen + 1;
       placeDesc(q.id, rightEdge(gen), gen, 0); changed = true;
     });
@@ -2869,7 +2873,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204125825';
+const BUILD = '20261204125947';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
