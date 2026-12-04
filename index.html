@@ -138,6 +138,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .node .initx{font-weight:700;font-size:16px;fill:var(--muted)}
 .node .nm{font-weight:700;font-size:15px;fill:var(--ink);letter-spacing:-.01em}
 .node .sn{font-weight:500;font-size:12.5px;fill:var(--muted)}
+.node .pt{font-weight:600;font-size:13px;fill:var(--ink)}
 .node .pill{fill:var(--soft)}
 .node .yr{font-weight:600;font-size:11.5px;fill:var(--muted);font-variant-numeric:tabular-nums}
 .node .cnt-bg{fill:var(--accent)}
@@ -518,7 +519,7 @@ fieldset.fld{border:0;padding:0;margin:0}
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
 (() => {
-const W = 228, H = 84, GX = 30, SG = 34, GY = 92;
+const W = 252, H = 96, GX = 30, SG = 34, GY = 92;
 /* Адреса «охоронця» (Google Apps Script) і ключ кнопки «Увійти через Google».
    Обидва значення публічні: захищає не адреса, а перевірка ключа на сервері. */
 const API_URL = 'https://script.google.com/macros/s/AKfycbx1Szq4JGu7_4rCz1Le7-p-kDBi3ZeeogSmIXOCzxdg7Iw25-OwizoewCl6dPfH3JAeQA/exec';
@@ -795,6 +796,29 @@ function layout() {
   return { pos, d, dc, hearts, minX, maxX, minY, maxY };
 }
 
+/* Імʼя, по батькові й прізвище — окремими рядками; задовгий рядок зменшується, щоб влізти цілком (до 10 px), і лише потім обрізається. */
+const _mc = document.createElement('canvas').getContext('2d');
+function fitLine(text, weight, size, maxW) {
+  const fam = getComputedStyle(document.body).getPropertyValue('--font') || 'sans-serif';
+  let fs = size;
+  const w = f => { _mc.font = `${weight} ${f}px ${fam}`; return _mc.measureText(text).width; };
+  while (fs > 10 && w(fs) > maxW) fs -= .5;
+  let t = text;
+  if (w(fs) > maxW) { while (t.length > 1 && w(fs) > maxW) { t = t.slice(0, -1); _mc.font = `${weight} ${fs}px ${fam}`; if (_mc.measureText(t + '…').width <= maxW) break; } t += '…'; }
+  return { t, fs };
+}
+document.fonts && document.fonts.ready.then(() => { try { if (Object.keys(P).length) render(); } catch (e) {} });   // шрифт догрузився — перерахувати ширину імен
+function nameLines(q) {
+  const maxW = W - 84 - 12;
+  const parts = String(q.given || '').trim().split(/\s+/).filter(Boolean);
+  const first = parts.length ? parts[0] : 'Без імені', patr = parts.slice(1).join(' ');
+  const rows = [[first, 'nm', 700, 15]];
+  if (patr) rows.push([patr, 'pt', 600, 13]);
+  if (q.surname) rows.push([q.surname, 'sn', 500, 12.5]);
+  const ys = rows.length === 3 ? [24, 41, 57] : rows.length === 2 ? [30, 48] : [38];
+  return rows.map(([txt, cls, wt, sz], i) => { const f = fitLine(txt, wt, sz, maxW);
+    return `<text class="${cls}" x="84" y="${ys[i]}"${f.fs !== sz ? ` style="font-size:${f.fs}px"` : ''}>${esc(f.t)}</text>`; }).join('');
+}
 function trim(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 function years(p) {
   if (p.priv && role === 'viewer') return 'дати приховано';
@@ -826,18 +850,18 @@ function render() {
     const q = P[id]; const cls = ['node', id === focus ? 'focus' : '', id === selected ? 'sel' : ''].join(' ');
     const ph = q.photos && q.photos[q.main];
     const g = q.sex === 'f' ? 'gf' : 'gm';
-    const av = `<circle cx="44" cy="42" r="29" fill="url(#${g})"/><circle cx="44" cy="42" r="26" fill="var(--card)"/>` + (ph
+    const av = `<g transform="translate(0,4)"><circle cx="44" cy="42" r="29" fill="url(#${g})"/><circle cx="44" cy="42" r="26" fill="var(--card)"/>` + (ph
       ? `<image href="${ph.thumb || ph.mini}" x="20" y="18" width="48" height="48" preserveAspectRatio="xMidYMid slice" clip-path="url(#cc)"/>`
-      : `<circle class="ini" cx="44" cy="42" r="24"/><text class="initx" x="44" y="48" text-anchor="middle">${esc(initials(q))}</text>`);
+      : `<circle class="ini" cx="44" cy="42" r="24"/><text class="initx" x="44" y="48" text-anchor="middle">${esc(initials(q))}</text>`) + '</g>';
     const yt = years(q); const pw = Math.max(64, yt.length * 6.6 + 16);
     const nAlb = albumOf(id).length;
     const cnt = nAlb
-      ? `<g transform="translate(${W - 10},12)"><rect class="cnt-bg" x="-48" y="-9" width="48" height="18" rx="9"/><text class="cnt" x="-24" y="4" text-anchor="middle">${nAlb} фото</text></g>` : '';
+      ? `<g transform="translate(${W - 12},${H - 21})"><rect class="cnt-bg" x="-48" y="-9" width="48" height="18" rx="9"/><text class="cnt" x="-24" y="4" text-anchor="middle">${nAlb} фото</text></g>` : '';
+    const nm = nameLines(q);
     nodes += `<g class="${cls}" data-id="${id}" transform="translate(${p.x},${p.y})" tabindex="0" role="button" aria-label="${esc(fullName(q))}, ${esc(yt)}">
       <rect class="card" width="${W}" height="${H}" rx="18"/>${av}
-      <text class="nm" x="84" y="32">${esc(trim(q.given || 'Без імені', 19))}</text>
-      <text class="sn" x="84" y="48">${esc(trim(q.surname, 21))}</text>
-      <rect class="pill" x="84" y="56" width="${pw}" height="18" rx="9"/><text class="yr" x="${84 + pw / 2}" y="69" text-anchor="middle">${esc(yt)}</text>${cnt}</g>`;
+      ${nm}
+      <rect class="pill" x="84" y="${H - 30}" width="${pw}" height="18" rx="9"/><text class="yr" x="${84 + pw / 2}" y="${H - 17}" text-anchor="middle">${esc(yt)}</text>${cnt}</g>`;
   });
   const hearts = L.hearts.map(h => {
     const div = h.m.end === 'divorce', y1 = yr(h.m.from);
