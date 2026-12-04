@@ -552,6 +552,7 @@ fieldset.fld{border:0;padding:0;margin:0}
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></symbol>
   <symbol id="i-magic" viewBox="0 0 24 24"><path d="M4 20L16 8"/><path d="M14 6l4 4"/><path d="M19 3v4M17 5h4M7 3v2M6 4h2M20 14v2M19 15h2"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
@@ -647,6 +648,7 @@ fieldset.fld{border:0;padding:0;margin:0}
     <button type="button" id="zIn" aria-label="Збільшити"><svg class="i"><use href="#i-plus"/></svg></button>
     <span class="sep"></span>
     <button type="button" id="zAll"><svg class="i"><use href="#i-fit"/></svg><span class="lbl">Усе дерево</span></button>
+    <button type="button" id="zBack" hidden aria-label="Назад — попередній вид дерева"><svg class="i"><use href="#i-back"/></svg><span class="lbl">Назад</span></button>
     <button type="button" id="zFocus"><svg class="i"><use href="#i-target"/></svg><span class="lbl">До центру</span></button>
     <button type="button" id="zReset" title="Повернути автоматичне розташування карток у цьому виді" aria-label="Розташувати автоматично" hidden><svg class="i"><use href="#i-magic"/></svg><span class="lbl">Автоматично</span></button>
     <span class="sep zb-opt"></span>
@@ -1589,6 +1591,7 @@ $('#zIn').onclick = () => zoomCenter(1.25);
 $('#zOut').onclick = () => zoomCenter(1 / 1.25);
 $('#zAll').onclick = fitAll;
 $('#zReset').onclick = resetLayout;
+$('#zBack').onclick = goBack;
 $('#zFocus').onclick = () => L && centerOn(selected && L.pos.has(selected) ? selected : focus, .85);
 /* text size: remembered per viewer */
 const FS = [.85, 1, 1.2, 1.4, 1.65], FS_BASE = 1.1;
@@ -1612,7 +1615,21 @@ $('#emptyAdd').onclick = () => {
   focus = id; selected = id; editing = true; editNew = true; editBase = null; editKind = 'first';
   render(); renderPanel();
 };
-function setFocus(id) { focus = id; store.set('rodovid-focus', id); render(); centerOn(id); if (selected) renderPanel(); }
+/* Історія видів: дерево перебудували від іншої людини — «Назад» повертає попередній вид (це не правка даних). */
+const viewHist = [];
+function pushView() { if (focus && P[focus] && viewHist[viewHist.length - 1] !== focus) { viewHist.push(focus); if (viewHist.length > 40) viewHist.shift(); } syncBack(); }
+function syncBack() {
+  const b = $('#zBack'); if (!b) return;
+  while (viewHist.length && !P[viewHist[viewHist.length - 1]]) viewHist.pop();
+  const prev = viewHist[viewHist.length - 1];
+  b.hidden = !prev; if (prev) b.title = 'Повернутися до дерева від: ' + fullName(P[prev]);
+}
+function setFocus(id) { if (id !== focus) pushView(); focus = id; store.set('rodovid-focus', id); render(); centerOn(id); if (selected) renderPanel(); }
+function goBack() {
+  const prev = viewHist.pop(); syncBack(); if (!prev || !P[prev]) return;
+  focus = prev; store.set('rodovid-focus', prev); render(); centerOn(prev); if (selected) renderPanel();
+  toast('Повернулися до дерева від: ' + fullName(P[prev]));
+}
 /* Власне розташування карток: { idВиду(focus): { idКартки: [dx, dy] } } — зсув від автоматичного місця.
    Зберігається на сервері за людиною (у кожного родича своє дерево), у браузері — запасна копія. */
 let LAYOUT = (() => { try { return JSON.parse(store.get('rodovid-layout') || '{}') || {}; } catch (e) { return {}; } })();
@@ -1871,8 +1888,8 @@ function renderForm(p) {
     }
     log((editNew ? 'Додано: ' : 'Змінено: ') + fullName(p) + (editNew && parentStub ? ' (і батька-заготовку)' : ''));
     const wasNew = editNew; editing = false; editNew = false; render();
-    if ((!L || !L.pos.has(p.id)) && wasNew && editBase && P[editBase]) { focus = editBase; render(); }
-    if (!L || !L.pos.has(p.id)) { focus = p.id; render(); }
+    if ((!L || !L.pos.has(p.id)) && wasNew && editBase && P[editBase]) { pushView(); focus = editBase; render(); }
+    if (!L || !L.pos.has(p.id)) { pushView(); focus = p.id; render(); }
     renderPanel(); centerOn(p.id); toast(wasNew && parentStub ? 'Додано. Також зʼявився «Батько» — впишіть його імʼя, коли знатимете' : wasNew ? 'Людину додано' : 'Зміни збережено'); parentStub = null;
   };
 }
@@ -2089,11 +2106,11 @@ function openModal(html, onClose) {
   return ov;
 }
 function closeModal(cb) { $('#modalRoot').innerHTML = ''; modalBack && modalBack.focus && modalBack.focus(); cb && cb(); }
-function confirmBox({ title, text, ok, danger }) {
+function confirmBox({ title, text, ok, danger, no = 'Ні, залишити' }) {   // «Ні, залишити» — щоб не плутати зі «Скасувати зміну»
   return new Promise(res => {
     const ov = openModal(`<div class="modal small" role="alertdialog" aria-modal="true" aria-labelledby="cfT">
       <header><h2 id="cfT">${esc(title)}</h2></header><div class="body"><p style="margin:0;color:var(--muted)">${esc(text)}</p></div>
-      <footer><button class="btn" type="button" id="cfNo">Скасувати</button><button class="btn ${danger ? 'danger solid' : 'primary'}" type="button" id="cfOk">${esc(ok)}</button></footer></div>`, () => res(false));
+      <footer><button class="btn" type="button" id="cfNo">${esc(no)}</button><button class="btn ${danger ? 'danger solid' : 'primary'}" type="button" id="cfOk">${esc(ok)}</button></footer></div>`, () => res(false));
     const done = v => { closeModal(); res(v); };
     $('#cfNo').onclick = () => done(false); $('#cfOk').onclick = () => done(true);
     (danger ? $('#cfNo') : $('#cfOk')).focus();
@@ -2214,7 +2231,7 @@ async function quickUndo() {
       toast(top.mine ? 'Цю зміну вже не скасувати — відкрийте «Журнал»' : `Остання зміна — «${top.text}» (${top.who}). Скасувати її може той, хто її зробив, або адміністратор`, 6000);
       return;
     }
-    const ok = await confirmBox({ title: 'Скасувати останню зміну?', ok: 'Скасувати зміну',
+    const ok = await confirmBox({ title: 'Скасувати останню зміну?', ok: 'Так, скасувати зміну',
       text: `«${top.text}» — ${top.who}, ${hhmm(top.time)}. Дерево повернеться до стану перед цією зміною.` });
     if (ok) await undoEntry(top);
   } finally { undoBusy = false; }
@@ -2831,7 +2848,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204115727';
+const BUILD = '20261204121805';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
