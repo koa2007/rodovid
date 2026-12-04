@@ -140,6 +140,11 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .rel-tg .sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--card);transition:transform .15s}
 .rel-tg[aria-checked="true"] .sw{background:var(--accent)}
 .rel-tg[aria-checked="true"] .sw::after{transform:translateX(12px)}
+.node .more rect{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1}
+.node .more text{font-weight:800;font-size:11px;fill:var(--accent)}
+.node .more{cursor:pointer}
+.node .more:hover rect{fill:var(--accent)}
+.node .more:hover text{fill:var(--accent-ink)}
 .node .rel-bg{fill:var(--accent)}
 .node .rel-tx{font-weight:700;font-size:11.5px;fill:var(--accent-ink)}
 .node .rel-bg.base{fill:var(--ink)}
@@ -1101,10 +1106,13 @@ function render() {
     const cnt = nAlb
       ? `<g transform="translate(66,74)"><title>${nAlb} фото в альбомі</title><circle class="cnt-bg" r="10"/><text class="cnt" y="3.5" text-anchor="middle">${nAlb > 99 ? '99+' : nAlb}</text></g>` : '';
     const nm = nameLines(q);
+    // «+N» — родичі цієї людини, яких зараз немає на екрані; натискання будує дерево від неї
+    const hiddenRel = [q.father, q.mother].concat(spousesOf(id), kidsOf(id).map(k => k.id)).filter(x => x && P[x] && !L.pos.has(x));
+    const more = hiddenRel.length ? `<g class="more" transform="translate(${W - 20},${H + 1})"><title>Ще ${hiddenRel.length} ${pl(hiddenRel.length, 'родич', 'родичі', 'родичів')} не показано: ${esc(hiddenRel.slice(0, 4).map(x => fullName(P[x])).join(', '))}${hiddenRel.length > 4 ? '…' : ''}. Натисніть, щоб побудувати дерево від цієї людини</title><rect x="-34" y="-10" width="34" height="20" rx="10"/><text x="-17" y="4" text-anchor="middle">+${hiddenRel.length}</text></g>` : '';
     nodes += `<g class="${cls}" data-id="${id}" transform="translate(${p.x},${p.y})" tabindex="0" role="button" aria-label="${esc(fullName(q))}, ${esc(yt)}">
       <rect class="card" width="${W}" height="${H}" rx="18"/>${av}
       ${nm}
-      <rect class="pill" x="84" y="${H - 30}" width="${pw}" height="18" rx="9"/><text class="yr" x="${84 + pw / 2}" y="${H - 17}" text-anchor="middle"${yf.fs !== 11.5 ? ` style="font-size:${yf.fs}px"` : ''}>${esc(yf.t)}</text>${cnt}${relChip}${q.check && can() ? `<g class="chk-mark"><title>Потрібно перевірити${q.checkNote ? ': ' + esc(q.checkNote) : ''}</title><circle class="chk" cx="${W - 16}" cy="16" r="5.5"/></g>` : ''}</g>`;
+      <rect class="pill" x="84" y="${H - 30}" width="${pw}" height="18" rx="9"/><text class="yr" x="${84 + pw / 2}" y="${H - 17}" text-anchor="middle"${yf.fs !== 11.5 ? ` style="font-size:${yf.fs}px"` : ''}>${esc(yf.t)}</text>${cnt}${more}${relChip}${q.check && can() ? `<g class="chk-mark"><title>Потрібно перевірити${q.checkNote ? ': ' + esc(q.checkNote) : ''}</title><circle class="chk" cx="${W - 16}" cy="16" r="5.5"/></g>` : ''}</g>`;
   });
   /* Подружжя — просто лінія (сердечко прибрали на прохання Igor 04.12.2026). Цивільний шлюб — пунктир, розлучення — бліда переривчаста.
      По лінії можна клікнути (дані шлюбу) і на неї кидати пучок дітей чи картку — тому широка невидима зона й кружок під час наведення. */
@@ -1285,6 +1293,7 @@ function endPtr(e) {
   if (pts.size === 0) {
     svg.classList.remove('grabbing');
     if (!moved && downMar) { openMarriage(...downMar.dataset.mar.split('|')); }
+    else if (!moved && downNode && e.target.closest && e.target.closest('.more')) { setFocus(downNode.dataset.id); }
     else if (!moved && downNode) {
       const id = downNode.dataset.id, now = Date.now();
       if (lastTap.id === id && now - lastTap.t < 350) { setFocus(id); lastTap = { id: null, t: 0 }; }
@@ -1340,7 +1349,7 @@ function applyServerPrefs(p) {
   if (Number.isInteger(p.fs) && p.fs >= 0 && p.fs < FS.length) { fsI = p.fs; applyFs(false); }
 }
 /* Двоюрідні брати й сестри на дереві — за перемикачем (дерево стає ширшим). */
-let cousinsOn = store.get('rodovid-cousins') === '1';
+let cousinsOn = store.get('rodovid-cousins') !== '0';   // за замовчуванням увімкнено: інакше доданий двоюрідний «зникає» з очей
 function syncCousins() { $('#zCous').setAttribute('aria-checked', cousinsOn ? 'true' : 'false'); }
 $('#zCous').onclick = () => { cousinsOn = !cousinsOn; store.set('rodovid-cousins', cousinsOn ? '1' : '0'); syncCousins(); render(); savePrefs(); };
 syncCousins();
@@ -2487,7 +2496,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204102646';
+const BUILD = '20261204105505';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
