@@ -309,6 +309,11 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .chk-note .chk-dot{margin-top:5px}
 .chk-note b{display:block;font-weight:700}
 .chk-note span{display:block;color:var(--ink)}
+.chk-list{display:grid;gap:8px}
+.chk-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:var(--chk-bg)}
+.chk-row .pchip{white-space:nowrap;flex:none}
+.chk-what{flex:1 1 180px;min-width:0;color:var(--ink);font-size:calc(13.5px*var(--fs))}
+.chk-what i{color:var(--muted)}
 .m-count{margin-left:auto;color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
 .lbl-sm{font-size:calc(12.5px*var(--fs));font-weight:600;color:var(--muted)}
 .addrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -1403,7 +1408,7 @@ function renderPanel() {
     <div class="p-body">
       <div class="actions">
         ${p.id !== focus ? `<button class="btn primary" type="button" data-act="focus">${ic('tree')}Дерево навколо</button>` : ''}
-        ${ed ? `<button class="btn" type="button" data-act="edit">${ic('edit')}Редагувати</button><button class="btn danger" type="button" data-act="del">${ic('trash')}Видалити</button>` : ''}
+        ${ed ? `<button class="btn" type="button" data-act="edit">${ic('edit')}Редагувати</button><button class="btn danger icon-only" type="button" data-act="del" title="Видалити людину" aria-label="Видалити людину">${ic('trash')}</button>` : ''}
       </div>
       ${p.check && can() ? `<div class="chk-note"><span class="chk-dot" aria-hidden="true"></span><div><b>Потрібно перевірити</b>${p.checkNote ? `<span>${esc(p.checkNote)}</span>` : ''}</div></div>` : ''}
       ${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}
@@ -2352,7 +2357,7 @@ function openChecks() {
   const list = checkList();
   const ov = openModal(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="cT">
     <header><h2 id="cT">Потребують перевірки</h2><button class="x" type="button" id="cX" aria-label="Закрити">${ic('x')}</button></header>
-    <div class="body">${list.length ? `<div class="dates">${list.map(q => `<div class="date-row"><div class="what"><div class="v">${chip(q.id)}</div>${q.checkNote ? `<small>${esc(q.checkNote)}</small>` : ''}</div></div>`).join('')}</div>`
+    <div class="body">${list.length ? `<div class="chk-list">${list.map(q => `<div class="chk-row">${chip(q.id)}<span class="chk-what">${q.checkNote ? esc(q.checkNote) : '<i>без уточнення</i>'}</span></div>`).join('')}</div>`
       : '<p class="empty">Позначених карток немає. Позначка ставиться в редагуванні картки: «Потрібно перевірити або доповнити».</p>'}</div></div>`);
   $('#cX').onclick = () => closeModal(); $('#cX').focus();
   ov.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
@@ -2482,7 +2487,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204102327';
+const BUILD = '20261204102530';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
