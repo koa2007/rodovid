@@ -782,7 +782,7 @@ function fromServer(d) {
 async function loadData(first) {
   const d = await api('load');
   me = d.me; realRole = me.role; if (!preview) role = realRole; version = d.version; backupSettings = d.backup || null;
-  if (!preview) { applyServerPrefs(me.prefs || {}); if (!tourDone && !tourAsked) { tourAsked = true; setTimeout(() => { if (!$('#modalRoot').innerHTML && !editing) openTour(); }, 900); } if (me.layout) { LAYOUT = me.layout; store.set('rodovid-layout', JSON.stringify(LAYOUT)); } }
+  if (!preview) { applyServerPrefs(me.prefs || {}); if (!tourDone && !tourAsked) { tourAsked = true; setTimeout(() => { if (!$('#modalRoot').innerHTML && !editing) openTour(); }, 900); } if (me.layout) { LAYOUT = Object.fromEntries(Object.entries(me.layout).filter(([k]) => /^[tcm]-/.test(k)));   /* зсуви під стару розкладку не беремо */ store.set('rodovid-layout', JSON.stringify(LAYOUT)); } }
   P = fromServer(d);
   stampOf = {}; Object.values(P).forEach(p => { stampOf[p.id] = p.updated || ''; });
   const saved = store.get('rodovid-focus');
@@ -1000,8 +1000,10 @@ function topAncestor(id) {
 /* Вигляд дерева: tidy — від батьків людини (охайно), clan — від найстаршої пари, me — людина посередині. */
 let VIEW = ['tidy', 'clan', 'me'].includes(store.get('rodovid-view')) ? store.get('rodovid-view') : 'tidy';
 const VIEWS = { tidy: ['Охайне дерево', 'Батьки й діти, бездітні — стовпчиком'], clan: ['Від прародича', 'Уся родина від найстаршої пари'], me: ['Моя лінія по центру', 'Предки вгорі, діти внизу, решта збоку'] };
-/* Ручні зсуви карток — окремо для кожного вигляду (у кожному картки стоять по-різному). */
-const vkey = () => VIEW === 'tidy' ? focus : (VIEW === 'clan' ? 'c-' : 'm-') + focus;
+/* Ручні зсуви карток — окремо для кожного вигляду (у кожному картки стоять по-різному).
+   🔴 Зсуви рахуються від автоматичного місця; старі (ключ без префікса) робились під попередню розкладку
+   і з новою не збігаються — тому «Охайне» має власний ключ «t-», а старі просто не застосовуються. */
+const vkey = () => ({ tidy: 't-', clan: 'c-', me: 'm-' })[VIEW] + focus;
 const CG = 18;   // проміжок між картками в стовпчику
 const leaf = id => !spousesOf(id).length && !kidsOf(id).length;
 /* Бездітних і неодружених братів і сестер (від трьох) ставимо стовпчиком — дерево не розтягується в довгий ряд. */
@@ -1814,7 +1816,7 @@ function goBack() {
 }
 /* Власне розташування карток: { idВиду(focus): { idКартки: [dx, dy] } } — зсув від автоматичного місця.
    Зберігається на сервері за людиною (у кожного родича своє дерево), у браузері — запасна копія. */
-let LAYOUT = (() => { try { return JSON.parse(store.get('rodovid-layout') || '{}') || {}; } catch (e) { return {}; } })();
+let LAYOUT = (() => { try { return Object.fromEntries(Object.entries(JSON.parse(store.get('rodovid-layout') || '{}') || {}).filter(([k]) => /^[tcm]-/.test(k))); } catch (e) { return {}; } })();
 let layoutT = null;
 function saveLayout() {
   store.set('rodovid-layout', JSON.stringify(LAYOUT));
@@ -3059,7 +3061,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204160335';
+const BUILD = '20261204160517';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
