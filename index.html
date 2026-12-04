@@ -103,6 +103,14 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .results .y{margin-left:auto;font-size:calc(12px*var(--fs));color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
 .results .none{padding:10px 12px;color:var(--muted)}
 .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rel-tg .sw{width:30px;height:18px;border-radius:9px;background:var(--line);position:relative;transition:background .15s;flex:none}
+.rel-tg .sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--card);transition:transform .15s}
+.rel-tg[aria-checked="true"] .sw{background:var(--accent)}
+.rel-tg[aria-checked="true"] .sw::after{transform:translateX(12px)}
+.node .rel-bg{fill:var(--accent)}
+.node .rel-tx{font-weight:700;font-size:11.5px;fill:var(--accent-ink)}
+.node .rel-bg.base{fill:var(--ink)}
+.node .rel-tx.base{fill:var(--card)}
 .btn{border:0;background:var(--soft);border-radius:12px;padding:9px 14px;display:inline-flex;gap:8px;align-items:center;white-space:nowrap;font-weight:600;font-size:calc(13.5px*var(--fs));transition:background .15s,transform .15s,box-shadow .15s}
 .btn:hover{background:var(--accent-soft);color:var(--accent)}
 .btn:active{transform:scale(.97)}
@@ -129,13 +137,20 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .bundle .b-ic{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .bundle:hover .b-dot{fill:var(--accent-soft)}
 .b-ghost{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-dasharray:6 5;pointer-events:none}
-.mar.drop .heart{stroke:var(--accent);stroke-width:3;fill:var(--accent-soft)}
+.mar.drop .mline{stroke-width:3}
 .node.drop .card{stroke:var(--accent);stroke-width:3}
 .node.dragging{pointer-events:none;opacity:.85;cursor:grabbing}
 .node.dragging .card{stroke:var(--accent);filter:drop-shadow(0 14px 28px rgba(21,26,45,.22))}
 .mar:hover .heart,.mar:focus-visible .heart{stroke:var(--accent);stroke-width:2}
 .myr{font-weight:700;font-size:10.5px;fill:var(--muted);font-variant-numeric:tabular-nums}
 .mar.div .heart-in{fill:var(--muted)}
+.mar .mline{fill:none;stroke:var(--line);stroke-width:2;stroke-linecap:round}
+.mar .mhit{fill:none;stroke:transparent;stroke-width:22}
+.mar .knot{fill:transparent;stroke:transparent;stroke-width:2}
+.mar:hover .knot,.mar:focus-visible .knot,.mar.drop .knot{fill:var(--accent-soft);stroke:var(--accent)}
+.mar:hover .mline,.mar.drop .mline{stroke:var(--accent)}
+.mar.civil .mline{stroke-dasharray:7 5}
+.mar.div .mline{stroke-dasharray:2 6;opacity:.6}
 .crack{fill:none;stroke:var(--card);stroke-width:1.3}
 .node{cursor:pointer;outline:none}
 .node .card{fill:var(--card);stroke:transparent;stroke-width:2;filter:drop-shadow(0 2px 3px rgba(21,26,45,.06)) drop-shadow(0 10px 18px rgba(21,26,45,.09));transition:stroke .15s}
@@ -486,6 +501,7 @@ fieldset.fld{border:0;padding:0;margin:0}
         <button type="button" id="fsUp" aria-label="Збільшити текст" title="Збільшити текст">A+</button>
       </div>
       <div class="who-sel"><span class="who-av" id="whoAv">?</span><span class="who-name" id="whoName"></span></div>
+      <button class="btn rel-tg" id="btnRel" type="button" role="switch" aria-checked="false" title="Підписати на картках, хто кому родич відносно вибраної людини"><span class="sw" aria-hidden="true"></span><span class="lbl">Хто кому</span></button>
       <button class="btn" id="btnDates" type="button" title="Дні народження й памʼятні дати"><svg class="i"><use href="#i-cal"/></svg><span class="lbl">Дати</span><span class="dbadge" id="datesBadge" hidden></span></button>
       <button class="btn" id="btnJournal" type="button"><svg class="i"><use href="#i-clock"/></svg><span class="lbl">Журнал</span></button>
       <button class="btn" id="btnAccess" type="button"><svg class="i"><use href="#i-key"/></svg><span class="lbl">Доступи</span></button>
@@ -514,13 +530,15 @@ fieldset.fld{border:0;padding:0;margin:0}
     <span class="sep"></span>
     <button type="button" id="zAll"><svg class="i"><use href="#i-fit"/></svg><span class="lbl">Усе дерево</span></button>
     <button type="button" id="zFocus"><svg class="i"><use href="#i-target"/></svg><span class="lbl">До центру</span></button>
+    <span class="sep"></span>
+    <button type="button" id="zFollow" class="rel-tg" role="switch" aria-checked="false" title="Пересувати дерево так, щоб людина, на яку натиснули, була посередині"><span class="sw" aria-hidden="true"></span><span class="lbl">Центрувати по кліку</span></button>
   </div>
   <div class="help glass" id="help">
     <button class="x" type="button" id="helpX" aria-label="Закрити підказку">×</button>
     <strong>Як користуватись</strong>
     Тягніть дерево мишею або пальцем, колесо чи два пальці змінюють масштаб.
     Клік відкриває картку, подвійний клік будує дерево навколо людини.
-    Фото можна перетягнути з компʼютера просто на картку. Сердечко між подружжям відкриває дані шлюбу.
+    Фото можна перетягнути з компʼютера просто на картку. Клік по лінії між подружжям відкриває дані шлюбу. Мишкою можна перетягувати картки та кружок під батьками.
   </div>
   <aside class="panel" id="panel" hidden aria-label="Картка людини"></aside>
 </div>
@@ -615,7 +633,7 @@ function fromServer(d) {
   d.marriages.forEach(m => {
     if (!out[m.a] || !out[m.b]) return;
     out[m.a].spouses.push(m.b); out[m.b].spouses.push(m.a);
-    const v = { from: m.from || '', to: m.to || '', end: m.end || '', left: m.left || '' };
+    const v = { from: m.from || '', to: m.to || '', end: m.end || '', left: m.left || '', kind: m.kind || '' };
     out[m.a].mar[m.b] = { ...v }; out[m.b].mar[m.a] = { ...v };
   });
   d.photos.slice().sort((a, b) => a.ord - b.ord).forEach(r => { const ph = out[r.person] && photoObj(r); if (ph) out[r.person].photos.push(ph); });
@@ -643,7 +661,7 @@ function marriagesOf(obj) {
   Object.values(obj).forEach(p => (p.spouses || []).forEach(s => {
     if (!obj[s]) return;
     const [a, b] = p.id < s ? [p.id, s] : [s, p.id], v = (p.mar || {})[s] || {};
-    m[a + '|' + b] = { a, b, from: v.from || '', to: v.to || '', end: v.end || '', left: v.left || '' };
+    m[a + '|' + b] = { a, b, from: v.from || '', to: v.to || '', end: v.end || '', left: v.left || '', kind: v.kind || '' };
   }));
   return m;
 }
@@ -766,10 +784,10 @@ function layout() {
       const sx = xOf(s), adj = Math.abs(order.indexOf(s) - order.indexOf(id)) === 1, m = marOf(id, s);
       if (adj) {
         const a = Math.min(px, sx) + W, b = Math.max(px, sx);
-        dc += `M${a} ${y + H / 2}H${b}`; hearts.push({ x: (a + b) / 2, y: y + H / 2, a: id, b: s, m }); origin.set(s, [(a + b) / 2, y + H / 2 + 11]);
+        hearts.push({ x: (a + b) / 2, y: y + H / 2, a: id, b: s, m, d: `M${a} ${y + H / 2}H${b}` }); origin.set(s, [(a + b) / 2, y + H / 2]);
       } else {
         const x1 = px + W * .7, x2 = sx + W * .3;
-        dc += `M${x1} ${y}C${x1} ${y - 40} ${x2} ${y - 40} ${x2} ${y}`; hearts.push({ x: (x1 + x2) / 2, y: y - 30, a: id, b: s, m }); origin.set(s, [sx + W / 2, y + H]);
+        hearts.push({ x: (x1 + x2) / 2, y: y - 30, a: id, b: s, m, d: `M${x1} ${y}C${x1} ${y - 40} ${x2} ${y - 40} ${x2} ${y}` }); origin.set(s, [sx + W / 2, y + H]);
       }
     });
     const gs = depth > 10 ? [] : kidGroups(id, order).map(g => ({ ...g, kids: g.kids.filter(k => !pos.has(k.id)) })).filter(g => g.kids.length);
@@ -800,7 +818,7 @@ function layout() {
     ps.forEach(q => { const s = Math.max(W, pw(q, depth + 1)); const qx = x + s / 2 - W / 2; put(q, qx, gen); xs.push(qx); x += s + SG; });
     ps.forEach(q => placeAnc(q, 'center', 0, depth + 1));
     let ox, oy;
-    if (xs.length === 2) { dc += `M${xs[0] + W} ${y + H / 2}H${xs[1]}`; ox = (xs[0] + W + xs[1]) / 2; oy = y + H / 2 + 11; hearts.push({ x: ox, y: y + H / 2, a: ps[0], b: ps[1], m: marOf(ps[0], ps[1]) }); }
+    if (xs.length === 2) { ox = (xs[0] + W + xs[1]) / 2; oy = y + H / 2; hearts.push({ x: ox, y: y + H / 2, a: ps[0], b: ps[1], m: marOf(ps[0], ps[1]), d: `M${xs[0] + W} ${y + H / 2}H${xs[1]}` }); }
     else { ox = xs[0] + W / 2; oy = y + H; }
     d += curve(ox, oy, cx, c.y);
   }
@@ -862,6 +880,64 @@ function years(p) {
   return 'дати невідомі';
 }
 
+/* ---------- «Хто кому»: ким кожен доводиться вибраній людині ---------- */
+let relOn = store.get('rodovid-rel') === '1';
+/* Найкоротший шлях від вибраної людини: P — до батька/матері, C — до дитини, S — до чоловіка/дружини.
+   Кровні кроки перевіряємо раніше за шлюб, тож за однакової довжини перемагає кровна спорідненість. */
+function relPaths(base) {
+  const out = new Map([[base, '']]), q = [base];
+  while (q.length) {
+    const x = q.shift(), px = out.get(x); if (px.length >= 7) continue;
+    const p = P[x], steps = [];
+    [p.father, p.mother].forEach(y => { if (P[y]) steps.push([y, 'P']); });
+    kidsOf(x).forEach(k => steps.push([k.id, 'C']));
+    spousesOf(x).forEach(y => steps.push([y, 'S']));
+    steps.forEach(([y, t]) => { if (!out.has(y)) { out.set(y, px + t); q.push(y); } });
+  }
+  return out;
+}
+function relName(path, q, base) {
+  const f = q.sex === 'f', w = (m, fem) => f ? fem : m, b = P[base], bf = b && b.sex === 'f';
+  const pra = n => 'пра'.repeat(n);
+  if (path === 'P') return w('тато', 'мама');
+  if (path === 'C') return w('син', 'дочка');
+  if (path === 'S') { const civ = marOf(base, q.id).kind === 'civil'; return (civ ? w('цивільний ', 'цивільна ') : '') + w('чоловік', 'дружина'); }
+  if (path === 'PC') return w('брат', 'сестра');
+  if (/^P{2,}$/.test(path)) return pra(path.length - 2) + w('дідусь', 'бабуся');
+  if (/^C{2,}$/.test(path)) return pra(path.length - 2) + w('онук', 'онука');
+  if (/^P{2,}C$/.test(path)) return (path.length > 3 ? pra(path.length - 4) + w('двоюрідний дід', 'двоюрідна баба') : w('дядько', 'тітка'));
+  if (/^PC{2,}$/.test(path)) return pra(path.length - 3) + w('племінник', 'племінниця');
+  if (path === 'PPCC') return w('двоюрідний брат', 'двоюрідна сестра');
+  if (path === 'PPPCCC') return w('троюрідний брат', 'троюрідна сестра');
+  if (path === 'PPCCC') return w('двоюрідний племінник', 'двоюрідна племінниця');
+  if (path === 'PPCS' || path === 'PPPCS') return w(path.length > 4 ? 'двоюрідний дід' : 'дядько', path.length > 4 ? 'двоюрідна баба' : 'тітка');
+  if (path === 'PS') return w('вітчим', 'мачуха');
+  if (path === 'SC') return w('пасинок', 'падчерка');
+  if (path === 'CS') return w('зять', 'невістка');
+  if (path === 'CCS') return w('чоловік онуки', 'дружина онука');
+  if (path === 'PCS') return w('зять', 'невістка');
+  if (path === 'SP') return bf ? w('свекор', 'свекруха') : w('тесть', 'теща');
+  if (path === 'SPP') return w('дід чоловіка/дружини', 'баба чоловіка/дружини');
+  if (path === 'SPC') return bf ? w('дівер', 'зовиця') : w('шурин', 'своячка');
+  if (path === 'SPCS') return w('свояк', 'своячка');
+  if (path === 'CSP') return w('сват', 'сваха');
+  if (path === 'PCC' + 'S') return w('чоловік племінниці', 'дружина племінника');
+  return path.length ? 'родич' : '';
+}
+function relLabels() {
+  if (!relOn) return null;
+  const base = P[selected] ? selected : focus; if (!P[base]) return null;
+  const paths = relPaths(base), out = new Map();
+  paths.forEach((path, id) => out.set(id, id === base ? 'від кого рахуємо' : relName(path, P[id], base)));
+  return out;
+}
+$('#btnRel').onclick = () => {
+  relOn = !relOn; store.set('rodovid-rel', relOn ? '1' : '0'); syncRel(); render();
+  if (relOn) toast('Підписи — відносно вибраної людини. Натисніть на іншу картку, щоб рахувати від неї');
+};
+function syncRel() { $('#btnRel').setAttribute('aria-checked', relOn ? 'true' : 'false'); }
+syncRel();
+
 /* ---------- render tree ---------- */
 let L = null;
 const vp = $('#vp'), svg = $('#tree');
@@ -880,8 +956,12 @@ function render() {
   }
   L = layout();
   let nodes = '';
+  const RL = relLabels();
   L.pos.forEach((p, id) => {
-    const q = P[id]; const cls = ['node', id === focus ? 'focus' : '', id === selected ? 'sel' : ''].join(' ');
+    const q = P[id]; const rl = RL && RL.get(id);
+    const relChip = rl ? (() => { const fs = 11.5, tw = Math.ceil(measure(rl, 700, fs)) + 18;
+      return `<g transform="translate(14,-10)"><rect class="rel-bg${id === (P[selected] ? selected : focus) ? ' base' : ''}" width="${tw}" height="20" rx="10"/><text class="rel-tx${id === (P[selected] ? selected : focus) ? ' base' : ''}" x="${tw / 2}" y="14" text-anchor="middle">${esc(rl)}</text></g>`; })() : '';
+    const cls = ['node', id === focus ? 'focus' : '', id === selected ? 'sel' : ''].join(' ');
     const ph = q.photos && q.photos[q.main];
     const g = q.sex === 'f' ? 'gf' : 'gm';
     const av = `<g transform="translate(0,4)"><circle cx="44" cy="42" r="29" fill="url(#${g})"/><circle cx="44" cy="42" r="26" fill="var(--card)"/>` + (ph
@@ -895,16 +975,19 @@ function render() {
     nodes += `<g class="${cls}" data-id="${id}" transform="translate(${p.x},${p.y})" tabindex="0" role="button" aria-label="${esc(fullName(q))}, ${esc(yt)}">
       <rect class="card" width="${W}" height="${H}" rx="18"/>${av}
       ${nm}
-      <rect class="pill" x="84" y="${H - 30}" width="${pw}" height="18" rx="9"/><text class="yr" x="${84 + pw / 2}" y="${H - 17}" text-anchor="middle"${yf.fs !== 11.5 ? ` style="font-size:${yf.fs}px"` : ''}>${esc(yf.t)}</text>${cnt}</g>`;
+      <rect class="pill" x="84" y="${H - 30}" width="${pw}" height="18" rx="9"/><text class="yr" x="${84 + pw / 2}" y="${H - 17}" text-anchor="middle"${yf.fs !== 11.5 ? ` style="font-size:${yf.fs}px"` : ''}>${esc(yf.t)}</text>${cnt}${relChip}</g>`;
   });
+  /* Подружжя — просто лінія (сердечко прибрали на прохання Igor 04.12.2026). Цивільний шлюб — пунктир, розлучення — бліда переривчаста.
+     По лінії можна клікнути (дані шлюбу) і на неї кидати пучок дітей чи картку — тому широка невидима зона й кружок під час наведення. */
   const hearts = L.hearts.map(h => {
-    const div = h.m.end === 'divorce', y1 = yr(h.m.from);
-    return `<g class="mar${div ? ' div' : ''}" data-mar="${h.a}|${h.b}" transform="translate(${h.x},${h.y})" tabindex="0" role="button" aria-label="Шлюб: ${esc(fullName(P[h.a]))} і ${esc(fullName(P[h.b]))}">
-      ${y1 ? `<text class="myr" y="-16" text-anchor="middle">${y1}</text>` : ''}<circle class="heart" r="10"/><path class="heart-in" d="${HEART}"/>${div ? '<path class="crack" d="M-.5 -3L1 -.5L-1 1.2L.5 3.2"/>' : ''}</g>`;
+    const div = h.m.end === 'divorce', civ = h.m.kind === 'civil', y1 = yr(h.m.from);
+    return `<g class="mar${div ? ' div' : ''}${civ ? ' civil' : ''}" data-mar="${h.a}|${h.b}" tabindex="0" role="button" aria-label="${civ ? 'Цивільний шлюб' : 'Шлюб'}: ${esc(fullName(P[h.a]))} і ${esc(fullName(P[h.b]))}">
+      <path class="mline" d="${h.d}"/><path class="mhit" d="${h.d}"/>
+      <g transform="translate(${h.x},${h.y})">${y1 ? `<text class="myr" y="-9" text-anchor="middle">${y1}</text>` : ''}<circle class="knot" r="7"/></g></g>`;
   }).join('');
-  const bundles = can() ? L.bundles.map(b => `<g class="bundle" data-bundle="${b.pid}|${b.kids.join(',')}|${b.other}" transform="translate(${b.x},${b.y})" role="img" aria-label="Перетягніть на сердечко, щоб діти стали спільними для пари">
-      <title>${b.other ? 'Перетягніть на картку одного з батьків — діти залишаться лише в нього; на інше сердечко — перейдуть до тієї пари' : 'Перетягніть на сердечко між батьками — діти стануть спільними для пари'}</title><circle class="b-hit" r="16"/><circle class="b-dot" r="8"/><path class="b-ic" d="M-3.5 -1.5L0 -5L3.5 -1.5M-3.5 1.5L0 5L3.5 1.5"/></g>`).join('') : '';
-  vp.innerHTML = `<g class="edges"><path d="${L.d}"/><path class="couple" d="${L.dc}"/></g>${hearts}<g>${nodes}</g>${bundles}<path class="b-ghost" id="bGhost" d=""/>`;
+  const bundles = can() ? L.bundles.map(b => `<g class="bundle" data-bundle="${b.pid}|${b.kids.join(',')}|${b.other}" transform="translate(${b.x},${b.y})" role="img" aria-label="Перетягніть на лінію між батьками, щоб діти стали спільними для пари">
+      <title>${b.other ? 'Перетягніть на картку одного з батьків — діти залишаться лише в нього; на іншу лінію подружжя — перейдуть до тієї пари' : 'Перетягніть на лінію між батьками — діти стануть спільними для пари'}</title><circle class="b-hit" r="16"/><circle class="b-dot" r="8"/><path class="b-ic" d="M-3.5 -1.5L0 -5L3.5 -1.5M-3.5 1.5L0 5L3.5 1.5"/></g>`).join('') : '';
+  vp.innerHTML = `<g class="edges"><path d="${L.d}"/></g>${hearts}<g>${nodes}</g>${bundles}<path class="b-ghost" id="bGhost" d=""/>`;
 }
 
 /* ---------- viewport: pan / zoom ---------- */
@@ -965,7 +1048,7 @@ function moveCard(e) {
 async function dropCard(e, c) {
   if (c.over) c.over.classList.remove('drop');
   const t = e.type === 'pointercancel' ? null : cardTarget(e, c);
-  if (!t) { render(); if (e.type !== 'pointercancel') toast('Картку можна покласти на іншу сторону від чоловіка чи дружини або на сердечко батьків'); return; }
+  if (!t) { render(); if (e.type !== 'pointercancel') toast('Картку можна покласти на іншу сторону від чоловіка чи дружини або на лінію між батьками'); return; }
   const me = P[c.id];
   if (t.classList.contains('node')) {
     const other = t.dataset.id, [wx] = worldOf(e), cx = L.pos.get(other).x + W / 2;
@@ -1020,7 +1103,7 @@ function endBundle(e) {
   if (b.over) b.over.classList.remove('drop');
   if (e.type === 'pointercancel') return;
   const t = bundleTarget(e, b);
-  if (!t) { if (!b.moved) toast(b.other ? 'Перетягніть кружок на картку одного з батьків або на інше сердечко' : 'Перетягніть кружок на сердечко між батьками — діти стануть спільними для пари'); return; }
+  if (!t) { if (!b.moved) toast(b.other ? 'Перетягніть кружок на картку одного з батьків або на іншу лінію подружжя' : 'Перетягніть кружок на лінію між батьками — діти стануть спільними для пари'); return; }
   const role = P[b.pid].sex === 'f' ? 'father' : 'mother';   // роль другого з батьків
   const kids = b.kids.filter(k => P[k] && (b.other ? P[k][role] === b.other : !P[P[k][role]])); if (!kids.length) return;
   const who = kids.map(k => fullName(P[k])).join(', ');
@@ -1034,7 +1117,7 @@ function endBundle(e) {
     const keep = t.dataset.id, drop = keep === b.pid ? b.other : b.pid, dropRole = P[drop].sex === 'f' ? 'mother' : 'father';
     kids.forEach(k => { if (P[k][dropRole] === drop) P[k][dropRole] = null; });
     log(`Діти лише від ${fullName(P[keep])}: ${who}`);
-    toast(`Тепер ${kids.length > 1 ? 'це діти' : 'це дитина'} лише ${fullName(P[keep])}. Повернути — кружок на сердечко`);
+    toast(`Тепер ${kids.length > 1 ? 'це діти' : 'це дитина'} лише ${fullName(P[keep])}. Повернути — кружок на лінію між батьками`);
   }
   render(); if (selected) renderPanel();
 }
@@ -1113,6 +1196,11 @@ $('#emptyAdd').onclick = () => {
   render(); renderPanel();
 };
 function setFocus(id) { focus = id; store.set('rodovid-focus', id); render(); centerOn(id); if (selected) renderPanel(); }
+/* Центрувати по кліку — за бажанням (Igor: «картинка смикається щоразу»). За замовчуванням вимкнено. */
+let follow = store.get('rodovid-follow') === '1';
+function syncFollow() { $('#zFollow').setAttribute('aria-checked', follow ? 'true' : 'false'); }
+$('#zFollow').onclick = () => { follow = !follow; store.set('rodovid-follow', follow ? '1' : '0'); syncFollow(); };
+syncFollow();
 function select(id) {
   // відкрита форма й клік по іншій людині: спершу зберігаємо введене (так не губиться ні нова людина, ні батько-заготовка);
   // якщо зберегти не можна (немає імені, неправильна дата) — лишаємось у формі з підказкою
@@ -1122,7 +1210,8 @@ function select(id) {
   }
   if (!P[id]) return;
   editing = false; selected = id; render(); renderPanel();
-  if (!centerOn(id)) setFocus(id);
+  if (!L || !L.pos.has(id)) setFocus(id);   // людини немає на екрані — перебудовуємо дерево від неї
+  else if (follow) centerOn(id);
 }
 
 /* ---------- person panel ---------- */
@@ -1150,7 +1239,8 @@ function renderPanel() {
   const loneKids = kids.filter(k => !sps.includes(otherParent(k, p.id)));
   const marHtml = sps.map((s, i) => {
     const ks = kids.filter(k => otherParent(k, p.id) === s), mt = marText(p.id, s);
-    return `<div class="mar-blk"><div class="mk"><span>${sps.length > 1 ? ORD[i] + ' шлюб' : 'Шлюб'}${mt ? ' · ' + esc(mt) : ''}</span>
+    const civ = marOf(p.id, s).kind === 'civil';
+    return `<div class="mar-blk"><div class="mk"><span>${sps.length > 1 ? ORD[i] + (civ ? ' цивільний шлюб' : ' шлюб') : civ ? 'Цивільний шлюб' : 'Шлюб'}${mt ? ' · ' + esc(mt) : ''}</span>
       ${ed ? `<button class="linkbtn" type="button" data-mar="${p.id}|${s}">Змінити</button>` : ''}</div>
       <div class="v">${chip(s)}</div>
       ${ks.length ? `<div class="mk2">Діти від цього шлюбу</div><div class="v">${ks.map(k => chip(k.id)).join('')}</div>` : ''}</div>`;
@@ -1292,6 +1382,7 @@ function renderForm(p) {
       ${editNew && editKind === 'spouse' && P[editBase] ? `<fieldset class="fld mar-fs"><legend>Шлюб з: ${esc(fullName(P[editBase]))}</legend>
         <div class="two"><div class="fld"><label for="nm-from">Рік одруження</label><input type="text" id="nm-from" placeholder="напр. 1962"></div>
         <div class="fld"><label for="nm-to">Рік завершення</label><input type="text" id="nm-to" placeholder="порожньо, якщо разом"></div></div>
+        <div class="fld"><label for="nm-kind">Стосунки</label><select id="nm-kind">${KIND_OPTS('')}</select></div>
         <div class="fld"><label for="nm-end">Як завершився</label><select id="nm-end">${END_OPTS('')}</select></div>${spouseKidsHtml()}</fieldset>` : ''}
       <label class="check" for="f-priv"><input type="checkbox" id="f-priv" ${p.priv ? 'checked' : ''}> Приховати дати, місця й примітку від тих, хто лише переглядає</label>
       <div class="actions" style="justify-content:flex-start"><button class="btn primary" type="submit">Зберегти</button><button class="btn" type="button" data-act="cancel">Скасувати</button></div>
@@ -1313,7 +1404,7 @@ function renderForm(p) {
     Object.assign(p, { given, surname: sur, married: mar, sex: $('#f-sex-f').checked ? 'f' : 'm',
       born: val('#f-born'), bplace: val('#f-bplace'), died: val('#f-died'), dplace: val('#f-dplace'), note: $('#f-note').value.trim(), priv: $('#f-priv').checked });
     if (editNew && editKind === 'spouse' && P[editBase]) {
-      setMar(editBase, p.id, { from: val('#nm-from'), to: val('#nm-to'), end: $('#nm-end').value });
+      setMar(editBase, p.id, { from: val('#nm-from'), to: val('#nm-to'), end: $('#nm-end').value, kind: $('#nm-kind').value });
       const role = P[editBase].sex === 'f' ? 'father' : 'mother';
       document.querySelectorAll('[data-sk]').forEach(c => { const k = P[c.dataset.sk]; if (c.checked && k && !P[k[role]]) k[role] = p.id; });
     }
@@ -1358,6 +1449,12 @@ async function addRel(kind) {
     const pick = await choiceBox('Від якого шлюбу дитина?', all.map((s, i) => ({ v: s, t: `${ORD[i]} шлюб: ${fullName(P[s])}` })).concat({ v: '-', t: 'Другий з батьків невідомий' }));
     if (pick === null) return;
     sp = pick === '-' ? null : pick;
+  }
+  // брат/сестра — це спільні батьки; якщо їх ще немає, кажемо про заготовку «Батько» заздалегідь, а не мовчки
+  if ((kind === 'brother' || kind === 'sister') && !P[b.father] && !P[b.mother]) {
+    const ok = await confirmBox({ title: kind === 'sister' ? 'Додати сестру' : 'Додати брата', ok: kind === 'sister' ? 'Додати сестру' : 'Додати брата',
+      text: `У ${fullName(b)} ще немає батьків у дереві. Брат і сестра — це діти тих самих батьків, тому вгорі зʼявиться картка «Батько» (імʼя впишете пізніше), а під нею — нова людина поруч із ${fullName(b)}.` });
+    if (!ok) return;
   }
   snap();
   const id = uid(); const np = person(id, '', '', 'm', '', '');
@@ -1553,6 +1650,7 @@ function choiceBox(title, opts) {
     ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } });
   });
 }
+const KIND_OPTS = v => [['', 'Шлюб'], ['civil', 'Цивільний шлюб']].map(([k, t]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${t}</option>`).join('');
 const END_OPTS = v => [['', 'Разом або не вказано'], ['widow', 'Смертю одного з подружжя'], ['divorce', 'Розлученням']]
   .map(([k, t]) => `<option value="${k}" ${k === (v || '') ? 'selected' : ''}>${t}</option>`).join('');
 function openMarriage(a, b) {
@@ -1563,6 +1661,7 @@ function openMarriage(a, b) {
     <div class="body"><div class="pair">${chip(a)}<span class="amp">і</span>${chip(b)}</div>
       ${ed ? `<div class="two"><div class="fld"><label for="m-from">Рік одруження</label><input type="text" id="m-from" value="${esc(m.from || '')}" placeholder="напр. 1962"></div>
         <div class="fld"><label for="m-to">Рік завершення</label><input type="text" id="m-to" value="${esc(m.to || '')}" placeholder="порожньо, якщо разом"></div></div>
+        <div class="fld"><label for="m-kind">Стосунки</label><select id="m-kind">${KIND_OPTS(m.kind || '')}</select></div>
         <div class="fld"><label for="m-end">Як завершився</label><select id="m-end">${END_OPTS(m.end)}</select></div>${marKidsHtml(a, b)}`
       : `<p class="empty">${esc(marText(a, b) || 'Дати шлюбу не вказані')}</p>`}</div>
     ${ed ? '<footer><button class="btn" type="button" id="mNo">Скасувати</button><button class="btn primary" type="button" id="mOk">Зберегти</button></footer>' : ''}</div>`);
@@ -1573,7 +1672,7 @@ function openMarriage(a, b) {
   if (ed) {
     $('#mNo').onclick = close;
     $('#mOk').onclick = () => {
-      snap(); setMar(a, b, { from: $('#m-from').value.trim(), to: $('#m-to').value.trim(), end: $('#m-end').value });
+      snap(); setMar(a, b, { from: $('#m-from').value.trim(), to: $('#m-to').value.trim(), end: $('#m-end').value, kind: $('#m-kind').value });
       document.querySelectorAll('[data-mk]').forEach(c => { if (!c.checked) return; const [kid, role, par] = c.dataset.mk.split('|'); if (P[kid] && !P[P[kid][role]]) P[kid][role] = par; });
       log(`Змінено дані шлюбу: ${fullName(P[a])} і ${fullName(P[b])}`); closeModal(); render(); renderPanel(); toast('Дані шлюбу збережено');
     };
@@ -1624,26 +1723,24 @@ async function accessCall(item, msg) {
   try { await api('accessSave', { item }); await openAccess(); if (msg) toast(msg); } catch (e) { fail(e); }
 }
 /* Приховані гілки для посилання: та сама логіка, що на сервері (тут — лише для підказок і «Як бачить»). */
-function hiddenSetLocal(roots, snap) {
-  const H = new Set(), kids = {}, sp = id => spousesOf(id);
-  Object.values(P).forEach(p => [p.father, p.mother].forEach(x => { if (x && P[x]) (kids[x] = kids[x] || []).push(p.id); }));
-  const stack = roots.filter(id => P[id]);
-  while (stack.length) { const id = stack.pop(); if (H.has(id)) continue; H.add(id); (kids[id] || []).forEach(k => stack.push(k)); }
-  const C = new Set(), q = [];
-  [...H].forEach(h => sp(h).forEach(x => { if (!H.has(x) && !C.has(x)) { C.add(x); q.push(x); } }));
-  while (q.length) { const x0 = q.pop(); sp(x0).forEach(x => { if (!H.has(x) && !C.has(x)) { C.add(x); q.push(x); } }); }
-  const neigh = id => [P[id].father, P[id].mother].filter(x => x && P[x]).concat(kids[id] || [], sp(id));
-  const V = new Set(), vq = [];
-  C.forEach(c => { if (neigh(c).some(x => !H.has(x) && !C.has(x))) { V.add(c); vq.push(c); } });
-  while (vq.length) { const c = vq.pop(); neigh(c).forEach(x => { if (C.has(x) && !V.has(x)) { V.add(x); vq.push(x); } }); }
-  C.forEach(c => { if (!V.has(c)) H.add(c); });
-  roots.forEach(id => H.add(id));
-  String(snap || '').split(',').filter(Boolean).forEach(id => H.add(id));   // як на сервері: раніше приховані лишаються
+/* Те саме правило, що й на сервері (Privacy.js → hiddenSet_): ядро — вибрані й нащадки; приховано всіх,
+   до кого від стартової людини (або батьків вибраних, або найбільшої частини) не дійти повз ядро. */
+function hiddenSetLocal(roots, start) {
+  const ids = Object.keys(P), nb = {}; ids.forEach(id => { nb[id] = []; });
+  const link = (a, b) => { if (P[a] && P[b] && a !== b) { nb[a].push(b); nb[b].push(a); } };
+  ids.forEach(id => { link(id, P[id].father); link(id, P[id].mother); spousesOf(id).forEach(s => link(id, s)); });
+  const core = new Set(), st = roots.filter(id => P[id]);
+  while (st.length) { const id = st.pop(); if (core.has(id)) continue; core.add(id); kidsOf(id).forEach(k => st.push(k.id)); }
+  const reach = from => { const V = new Set([from]), q = [from]; while (q.length) { const x = q.pop(); nb[x].forEach(y => { if (!V.has(y) && !core.has(y)) { V.add(y); q.push(y); } }); } return V; };
+  const anchor = [start].concat(...roots.map(r => P[r] ? [P[r].father, P[r].mother] : [])).find(x => x && P[x] && !core.has(x));
+  let vis = anchor ? reach(anchor) : null;
+  if (!vis) { const seen = new Set(); vis = new Set(); ids.slice().sort().forEach(id => { if (core.has(id) || seen.has(id)) return; const V = reach(id); V.forEach(x => seen.add(x)); if (V.size > vis.size) vis = V; }); }
+  const H = new Set(ids.filter(id => !vis.has(id))); roots.forEach(id => H.add(id));
   return H;
 }
 const hideIdsOf = a => String(a.hide || '').split(',').filter(Boolean);
 function hideRow(a, i, ppl) {
-  const ids = hideIdsOf(a), H = new Set([...hiddenSetLocal(ids)].filter(id => P[id]));
+  const ids = hideIdsOf(a), H = new Set([...hiddenSetLocal(ids, a.start)].filter(id => P[id]));
   return `<div class="meta hide-row"><span>Приховати гілки:</span>
       ${ids.map(id => { const nm = P[id] ? fullName(P[id]) + ' і нащадки' : 'гілка людини, яку видалили з дерева';
         return `<span class="hchip">${esc(nm)}<button type="button" data-unhide="${i}" data-pid="${id}" aria-label="Показувати: ${esc(nm)}">×</button></span>`; }).join('')}
@@ -1757,7 +1854,7 @@ function startPreview(a) {
   const ids = hideIdsOf(a);
   if (ids.length) {
     // показуємо рівно те, що віддасть сервер: без прихованих людей, їхніх шлюбів і фото
-    const H = hiddenSetLocal(ids), copy = JSON.parse(JSON.stringify(P)), out = {};
+    const H = hiddenSetLocal(ids, a.start), copy = JSON.parse(JSON.stringify(P)), out = {};
     Object.values(copy).forEach(q => {
       if (H.has(q.id)) return;
       if (H.has(q.father)) q.father = null; if (H.has(q.mother)) q.mother = null;
@@ -2137,7 +2234,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204083705';
+const BUILD = '20261204085543';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
