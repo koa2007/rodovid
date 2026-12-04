@@ -129,7 +129,8 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 #mRel[aria-checked="true"] .sw{background:var(--accent)}
 #mRel[aria-checked="true"] .sw::after{transform:translateX(12px)}
 /* вужчий екран — підписи ховаються, лишаються значки з підказками; рядок завжди один */
-@media (max-width:1240px){ #btnDates .lbl,#btnUndo .lbl,.who-name{display:none} #btnDates,#btnUndo{padding:9px 11px} }
+.btn.icon-only{padding:9px 11px}
+@media (max-width:1240px){ #btnDates .lbl,.who-name{display:none} #btnDates{padding:9px 11px} }
 @media (max-width:980px){ .brand small{display:none} .fsz span{display:none} }
 .rel-tg .sw{width:30px;height:18px;border-radius:9px;background:var(--line);position:relative;transition:background .15s;flex:none}
 .rel-tg .sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--card);transition:transform .15s}
@@ -538,7 +539,7 @@ fieldset.fld{border:0;padding:0;margin:0}
       </div>
       <button class="btn rel-tg" id="btnRel" type="button" role="switch" aria-checked="false" title="Підписати на картках, хто кому родич відносно вибраної людини"><span class="sw" aria-hidden="true"></span><span class="lbl">Хто кому</span></button>
       <button class="btn" id="btnDates" type="button" title="Дні народження й памʼятні дати"><svg class="i"><use href="#i-cal"/></svg><span class="lbl">Дати</span><span class="dbadge" id="datesBadge" hidden></span></button>
-      <button class="btn" id="btnUndo" type="button" title="Скасувати останню зміну (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg><span class="lbl">Скасувати</span></button>
+      <button class="btn icon-only" id="btnUndo" type="button" title="Скасувати останню зміну (Ctrl+Z)" aria-label="Скасувати останню зміну"><svg class="i"><use href="#i-undo"/></svg></button>
       <div class="menu-wrap">
         <button class="menu-btn" id="btnMenu" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu" title="Меню: журнал, доступи, копія">
           <span class="who-av" id="whoAv">?</span><span class="who-name" id="whoShort"></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg><span class="mdot" id="menuDot" hidden></span></button>
@@ -2433,7 +2434,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204100011';
+const BUILD = '20261204100121';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
