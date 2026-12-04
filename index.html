@@ -717,7 +717,7 @@ function fromServer(d) {
   d.people = d.people.filter(r => ID_RE.test(r.id || '') && !(r.id in Object.prototype));
   d.people.forEach(r => {
     out[r.id] = person(r.id, r.given, r.surname, r.sex === 'f' ? 'f' : 'm', r.born, r.died,
-      { married: r.married || '', check: r.check === '1', checkNote: r.checkNote || '', bplace: r.bplace || '', dplace: r.dplace || '', note: r.note || '', priv: r.priv === '1', father: r.father || null, mother: r.mother || null, _main: r.mainPhoto, updated: r.updated || '' });
+      { married: r.married || '', ord: r.ord || '', check: r.check === '1', checkNote: r.checkNote || '', bplace: r.bplace || '', dplace: r.dplace || '', note: r.note || '', priv: r.priv === '1', father: r.father || null, mother: r.mother || null, _main: r.mainPhoto, updated: r.updated || '' });
   });
   d.marriages.forEach(m => {
     if (!out[m.a] || !out[m.b]) return;
@@ -744,7 +744,7 @@ async function loadData(first) {
 }
 
 /* ---------- збереження: зміни шукаємо порівнянням «до» і «після» ---------- */
-const rowOf = p => ({ id: p.id, given: p.given, surname: p.surname, married: p.married || '', check: !!p.check, checkNote: p.check ? (p.checkNote || '') : '', sex: p.sex, born: p.born, bplace: p.bplace, died: p.died, dplace: p.dplace,
+const rowOf = p => ({ id: p.id, given: p.given, surname: p.surname, married: p.married || '', ord: p.ord || '', check: !!p.check, checkNote: p.check ? (p.checkNote || '') : '', sex: p.sex, born: p.born, bplace: p.bplace, died: p.died, dplace: p.dplace,
   note: p.note, priv: !!p.priv, father: p.father || '', mother: p.mother || '', mainPhoto: ((p.photos || [])[p.main] || {}).id || '' });
 function marriagesOf(obj) {
   const m = {};
@@ -806,7 +806,12 @@ const fullName = p => p ? (p.given + ' ' + surOf(p)).trim() || 'Без імен�
 const initials = p => ((p.given || '?')[0] + ((p.married || p.surname || '')[0] || '')).toUpperCase();
 
 /* ---------- relations ---------- */
-const byBorn = (a, b) => (yr(a.born) ?? 9999) - (yr(b.born) ?? 9999);
+/* Порядок братів і сестер: спершу ручний (перетягнули мишкою), далі — за роком народження. */
+const byBorn = (a, b) => {
+  const oa = a.ord !== '' && a.ord != null ? +a.ord : null, ob = b.ord !== '' && b.ord != null ? +b.ord : null;
+  if (oa != null && ob != null && oa !== ob) return oa - ob;
+  return (yr(a.born) ?? 9999) - (yr(b.born) ?? 9999);
+};
 const kidsOf = id => Object.values(P).filter(q => q.father === id || q.mother === id).sort(byBorn);
 const spousesOf = id => ((P[id] && P[id].spouses) || []).filter(s => P[s]);
 const marOf = (a, b) => ((P[a] && P[a].mar) || {})[b] || {};
@@ -1178,7 +1183,8 @@ function startCard(g, p0) {
 function cardTarget(e, c) {
   const m = marAt(e);
   if (m) return m.dataset.mar.split('|').includes(c.id) ? null : m;
-  const n = nodeAt(e); return n && n.dataset.id !== c.id && spousesOf(c.id).includes(n.dataset.id) ? n : null;
+  const n = nodeAt(e); if (!n || n.dataset.id === c.id) return null;
+  return spousesOf(c.id).includes(n.dataset.id) || siblingsOf(c.id).some(q => q.id === n.dataset.id) ? n : null;
 }
 function moveCard(e) {
   const c = cdrag; c.g.setAttribute('transform', `translate(${c.x + (e.clientX - c.sx) / V.k},${c.y + (e.clientY - c.sy) / V.k})`);
@@ -1188,8 +1194,16 @@ function moveCard(e) {
 async function dropCard(e, c) {
   if (c.over) c.over.classList.remove('drop');
   const t = e.type === 'pointercancel' ? null : cardTarget(e, c);
-  if (!t) { render(); if (e.type !== 'pointercancel') toast('Картку можна покласти на іншу сторону від чоловіка чи дружини або на лінію між батьками'); return; }
+  if (!t) { render(); if (e.type !== 'pointercancel') toast('Картку можна покласти на брата чи сестру (змінити порядок), на іншу сторону від чоловіка чи дружини або на лінію між батьками'); return; }
   const me = P[c.id];
+  if (t.classList.contains('node') && siblingsOf(c.id).some(q => q.id === t.dataset.id)) {
+    // брат/сестра: поставити ліворуч чи праворуч від того, на кого кинули; порядок запамʼятовується для всіх
+    const other = t.dataset.id, [wx] = worldOf(e), before = wx < L.pos.get(other).x + W / 2;
+    const p0 = P[c.id], group = Object.values(P).filter(q => q.father === p0.father && q.mother === p0.mother).sort(byBorn).filter(q => q.id !== c.id);
+    group.splice(group.findIndex(q => q.id === other) + (before ? 0 : 1), 0, p0);
+    snap(); group.forEach((q, i) => { q.ord = String((i + 1) * 10); });
+    log(`Переставлено: ${fullName(p0)} ${before ? 'перед' : 'після'} ${fullName(P[other])}`); render(); return;
+  }
   if (t.classList.contains('node')) {
     const other = t.dataset.id, [wx] = worldOf(e), cx = L.pos.get(other).x + W / 2;
     snap(); setMar(c.id, other, { left: wx < cx ? c.id : other });
@@ -2499,7 +2513,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204105758';
+const BUILD = '20261204105950';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
