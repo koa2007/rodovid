@@ -953,8 +953,15 @@ function geometry(pos) {
   /* Лінії до дітей «гребінкою»: від батьків донизу, рівна перекладина над рядом дітей і відвісно до кожного.
      Хто нижче за ряд (бездітні брати й сестри стовпчиком, переставлені вручну) — збоку, по «хребту» зліва від картки.
      Діти вище за батьків (переставили вручну) — плавною дугою, як раніше. */
+  // перекладини різних сімей в одному проміжку не зливаються: якщо перетинаються — трохи вище/нижче
+  const LV = [0, -14, 14, -28, 28], lanes = new Map();
   groups.forEach(g => {
-    const [ox, oy] = g.o, top = Math.min(...g.kids.map(k => pos.get(k).y)), bus = top - GY / 2;
+    const [ox, oy] = g.o, top = Math.min(...g.kids.map(k => pos.get(k).y));
+    const xs = g.kids.map(k => pos.get(k).x + W / 2).concat(ox, g.kids.map(k => pos.get(k).x - 14)), lo = Math.min(...xs) - 6, hi = Math.max(...xs) + 6;
+    const tk = Math.round(top), used = lanes.get(tk) || [];
+    let lv = 0; while (lv < LV.length - 1 && used.some(u => u.lv === lv && u.lo < hi && lo < u.hi)) lv++;
+    used.push({ lo, hi, lv }); lanes.set(tk, used);
+    const bus = top - GY / 2 + LV[lv];
     g.kids.forEach(k => {
       const q = P[k], K = pos.get(k), kx = K.x + W / 2;
       let path, ea, eb;
@@ -1156,6 +1163,18 @@ function layout() {
       const sp = spousesOf(q.id).find(x => pos.has(x)), par = [q.father, q.mother].find(x => x && pos.has(x)), kid = kidsOf(q.id).find(k => pos.has(k.id));
       if (!sp && !par && !kid) return;
       // кожного ставимо в найближче вільне місце біля рідних, а не на далекий край дерева
+      if (!sp && par) {   // дитина вже поставленого: усіх ще не поставлених його дітей — одним блоком, бездітних стовпчиком
+        const pp = pos.get(par), y = pp.y + H + GY, gen = Math.round(y / (H + GY));
+        const s = splitKids(kidsOf(par).filter(k => !pos.has(k.id) && !spousesOf(k.id).some(x => pos.has(x)))), n = s.fam.length + (s.col.length ? 1 : 0);
+        if (n) {
+          const w = s.fam.reduce((a, k) => a + dW(k.id, 0), 0) + (s.col.length ? W + 14 : 0) + GX * (n - 1);
+          const h = Math.max(H, ...s.fam.map(k => spanH(k.id, 0)), s.col.length * (H + CG) - CG);
+          let x = nearFree(pp.x + W / 2, y, w, h); if (x == null) x = rightEdge(gen);
+          s.fam.forEach(k => { placeDesc(k.id, x, gen, 0); x += dW(k.id, 0) + GX; });
+          s.col.forEach((k, i) => putAt(k.id, x + 14, y + i * (H + CG)));
+          changed = true; return;
+        }
+      }
       if (!sp && !par && kid) {
         const c = pos.get(kid.id), y = c.y - (H + GY), other = [kid.father, kid.mother].find(x => x && x !== q.id && pos.has(x));
         const want = other ? pos.get(other).x + (P[q.id].sex === 'f' ? W + SG : -(W + SG)) : c.x;
@@ -3034,7 +3053,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204155922';
+const BUILD = '20261204160214';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
