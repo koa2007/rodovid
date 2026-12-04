@@ -1233,7 +1233,7 @@ function fanView() {
       // надпис — або вздовж дуги, або вздовж променя: беремо той, що ближчий до горизонталі й поміщається (нічого догори дриґом)
       const wid = rm * (a2 - a1), norm = r => { r = ((r + 180) % 360 + 360) % 360 - 180; return r > 90 ? r - 180 : r < -90 ? r + 180 : r; };
       const opt = [{ tang: true, rot: norm(deg + 90), maxW: wid - 20, nl: 3 }, { tang: false, rot: norm(deg), maxW: FAN_RW - 18, nl: wid > 100 ? 3 : wid > 58 ? 2 : 1 }]
-        .map(o => ({ ...o, sc: Math.abs(o.rot) + (o.maxW < 100 ? 60 : 0) + (o.nl < 2 ? 30 : 0) })).sort((a, b) => a.sc - b.sc)[0];
+        .map(o => ({ ...o, sc: Math.abs(o.rot) + (o.maxW < 80 ? 60 : 0) + (o.nl < 2 ? 30 : 0) })).sort((a, b) => a.sc - b.sc)[0];
       const { tang, rot, maxW, nl } = opt;
       html += `<g class="fw ${q.sex === 'f' ? 'f' : 'm'}${id === selected ? ' sel' : ''}" data-id="${id}" tabindex="0" role="button" aria-label="${esc(fullName(q))}, ${esc(years(q))}">
         <path class="fw-b" d="${d}"/><path class="fw-c" d="${d}"/><g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${rot.toFixed(1)})">${lines(q, maxW, nl, tang && g <= 2)}</g></g>`;
@@ -3099,7 +3099,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204162306';
+const BUILD = '20261204162420';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
