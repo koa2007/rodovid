@@ -613,7 +613,7 @@ fieldset.fld{border:0;padding:0;margin:0}
             <div class="m-row"><span>Розмір тексту</span><span class="m-fs"><button type="button" role="menuitem" data-m="fsDn" aria-label="Зменшити текст">A−</button><b id="fsVal2">100%</b><button type="button" role="menuitem" data-m="fsUp" aria-label="Збільшити текст">A+</button></span></div>
             <button type="button" role="menuitemcheckbox" aria-checked="false" class="m-item" data-m="btnRel" id="mRel"><span class="sw" aria-hidden="true"></span>Хто кому</button>
             <button type="button" role="menuitemcheckbox" aria-checked="false" class="m-item m-sw" data-m="zFollow" id="mFollow"><span class="sw" aria-hidden="true"></span>Центрувати по кліку</button>
-            <button type="button" role="menuitemcheckbox" aria-checked="false" class="m-item m-sw" data-m="zCous" id="mCous"><span class="sw" aria-hidden="true"></span>Двоюрідні на дереві</button>
+            <button type="button" role="menuitemcheckbox" aria-checked="false" class="m-item m-sw" data-m="zCous" id="mCous" hidden><span class="sw" aria-hidden="true"></span>Двоюрідні на дереві</button>
             <button type="button" role="menuitem" class="m-item" data-m="btnDates"><svg class="i"><use href="#i-cal"/></svg>Дати<span class="dbadge" id="datesBadge2" hidden></span></button>
             <div class="m-sep"></div>
           </div>
@@ -653,7 +653,7 @@ fieldset.fld{border:0;padding:0;margin:0}
     <button type="button" id="zReset" title="Повернути автоматичне розташування карток у цьому виді" aria-label="Розташувати автоматично" hidden><svg class="i"><use href="#i-magic"/></svg><span class="lbl">Автоматично</span></button>
     <span class="sep zb-opt"></span>
     <button type="button" id="zFollow" class="rel-tg zb-opt" role="switch" aria-checked="false" title="Пересувати дерево так, щоб людина, на яку натиснули, була посередині"><span class="sw" aria-hidden="true"></span><span class="lbl">Центрувати по кліку</span></button>
-    <button type="button" id="zCous" class="rel-tg zb-opt" role="switch" aria-checked="false" title="Показувати дітей дядьків і тіток"><span class="sw" aria-hidden="true"></span><span class="lbl">Двоюрідні</span></button>
+    <button type="button" id="zCous" hidden class="rel-tg zb-opt" role="switch" aria-checked="false" title="Показувати дітей дядьків і тіток"><span class="sw" aria-hidden="true"></span><span class="lbl">Двоюрідні</span></button>
   </div>
   <div class="help glass" id="help">
     <button class="x" type="button" id="helpX" aria-label="Закрити підказку">×</button>
@@ -1064,6 +1064,27 @@ function layout() {
     const bound = (Math.min(ra.x, rb.x) + W + Math.max(ra.x, rb.x)) / 2;
     placeAnc(l, 'left', bound, 0); placeAnc(r, 'right', bound, 0);
   } else { placeAnc(root.id, 'center', 0, 0); if (rb) placeAnc(otherId, 'center', 0, 0); }
+  // 🔴 На дереві видно ВСІХ повʼязаних родичів (Igor 04.12.2026: «не нужно так прятать, должны видны быть все»).
+  // Кого не поставила основна розкладка — додаємо: батьків над дитиною (якщо там вільно), дітей і подружжя —
+  // з усією їхньою гілкою з правого краю, нічого не перекриваючи. Розставити зручніше можна мишкою.
+  const rowFree = (gen, x) => ![...pos.values()].some(q => q.gen === gen && Math.abs(q.x - x) < W + SG);
+  const rightEdge = gen => { const r = [...pos.values()].filter(q => q.gen >= gen); return r.length ? Math.max(...r.map(q => q.x + W)) + SG * 2 : 0; };
+  for (let round = 0, changed = true; changed && round < 60; round++) {
+    changed = false;
+    Object.values(P).sort(byBorn).forEach(q => {
+      if (pos.has(q.id)) return;
+      const sp = spousesOf(q.id).find(x => pos.has(x)), par = [q.father, q.mother].find(x => x && pos.has(x)), kid = kidsOf(q.id).find(k => pos.has(k.id));
+      if (!sp && !par && !kid) return;
+      if (!sp && !par && kid) {
+        const c = pos.get(kid.id), gen = c.gen - 1, other = [kid.father, kid.mother].find(x => x && x !== q.id && pos.has(x));
+        const want = other ? pos.get(other).x + (P[q.id].sex === 'f' ? W + SG : -(W + SG)) : c.x;
+        if (rowFree(gen, want)) { put(q.id, want, gen); changed = true; return; }
+        put(q.id, Math.max(rightEdge(gen), [...pos.values()].filter(r => r.gen === gen).reduce((m, r) => Math.max(m, r.x + W + SG), -Infinity)), gen); changed = true; return;
+      }
+      const gen = sp ? pos.get(sp).gen : pos.get(par).gen + 1;
+      placeDesc(q.id, rightEdge(gen), gen, 0); changed = true;
+    });
+  }
   // власні зсуви людини для цього виду; лінії будуємо ПІСЛЯ них — за остаточними місцями карток
   const auto = new Map([...pos].map(([id, p]) => [id, { x: p.x, y: p.y }]));
   const offs = LAYOUT[focus] || {};
@@ -1655,12 +1676,12 @@ function savePrefs() {
 function applyServerPrefs(p) {
   if (typeof p.rel === 'boolean') { relOn = p.rel; store.set('rodovid-rel', relOn ? '1' : '0'); syncRel(); }
   if (typeof p.follow === 'boolean') { follow = p.follow; store.set('rodovid-follow', follow ? '1' : '0'); syncFollow(); }
-  if (typeof p.cousins === 'boolean') { cousinsOn = p.cousins; store.set('rodovid-cousins', cousinsOn ? '1' : '0'); syncCousins(); }
+
   if (Number.isInteger(p.fs) && p.fs >= 0 && p.fs < FS.length) { fsI = p.fs; applyFs(false); }
   if (p.tour === true) tourDone = true;
 }
 /* Двоюрідні брати й сестри на дереві — за перемикачем (дерево стає ширшим). */
-let cousinsOn = store.get('rodovid-cousins') !== '0';   // за замовчуванням увімкнено: інакше доданий двоюрідний «зникає» з очей
+let cousinsOn = true;   // двоюрідні видно завжди (усі родичі на дереві); перемикач прибрано   // за замовчуванням увімкнено: інакше доданий двоюрідний «зникає» з очей
 function syncCousins() { $('#zCous').setAttribute('aria-checked', cousinsOn ? 'true' : 'false'); }
 $('#zCous').onclick = () => { cousinsOn = !cousinsOn; store.set('rodovid-cousins', cousinsOn ? '1' : '0'); syncCousins(); render(); savePrefs(); };
 syncCousins();
@@ -2848,7 +2869,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204125648';
+const BUILD = '20261204125825';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
