@@ -948,12 +948,17 @@ function layout() {
           // двоюрідні (за перемикачем): діти дядька/тітки — рядом нижче, теж з краю
           if (!cousinsOn) return;
           const ks = kidsOf(sb.id).filter(k => !pos.has(k.id)); if (!ks.length) return;
-          const e2 = rowEdge(c.gen + 1) || { lo: u.xOf(sb.id), hi: u.xOf(sb.id) + W };
+          // кожен двоюрідний — разом зі своєю сімʼєю й нащадками; ставимо за край УСІХ нижчих рядів, щоб нічого не перекрити
           ks.forEach(k => {
             const o = otherParent(k, sb.id), adj = o && u.order.includes(o) && Math.abs(u.order.indexOf(o) - u.order.indexOf(sb.id)) === 1;
             const [kx, ky] = adj ? [(Math.min(u.xOf(o), u.xOf(sb.id)) + W + Math.max(u.xOf(o), u.xOf(sb.id))) / 2, u.y + H / 2] : [u.xOf(sb.id) + W / 2, u.y + H];
-            const u2 = placeUnit(k.id, c.gen + 1, side, e2);
-            d += curve(kx, ky, u2.xOf(k.id) + W / 2, u2.y);
+            const rows = [...pos.values()].filter(q => q.gen > c.gen);
+            const w = dW(k.id, depth + 2);
+            const x0 = side === 'left'
+              ? Math.min(u.xOf(sb.id), ...rows.map(q => q.x)) - SG - w
+              : Math.max(u.xOf(sb.id) + W, ...rows.map(q => q.x + W)) + SG;
+            placeDesc(k.id, x0, c.gen + 1, depth + 2);
+            const pk = pos.get(k.id); if (pk) d += curve(kx, ky, pk.x + W / 2, pk.y);
           });
         });
       }
@@ -1114,7 +1119,7 @@ function render() {
     const nm = nameLines(q);
     // «+N» — родичі цієї людини, яких зараз немає на екрані; натискання будує дерево від неї
     const hiddenRel = [q.father, q.mother].concat(spousesOf(id), kidsOf(id).map(k => k.id)).filter(x => x && P[x] && !L.pos.has(x));
-    const more = hiddenRel.length ? `<g class="more" transform="translate(${W - 20},${H + 1})"><title>Ще ${hiddenRel.length} ${pl(hiddenRel.length, 'родич', 'родичі', 'родичів')} не показано: ${esc(hiddenRel.slice(0, 4).map(x => fullName(P[x])).join(', '))}${hiddenRel.length > 4 ? '…' : ''}. Натисніть, щоб побудувати дерево від цієї людини</title><rect x="-34" y="-10" width="34" height="20" rx="10"/><text x="-17" y="4" text-anchor="middle">+${hiddenRel.length}</text></g>` : '';
+    const more = hiddenRel.length ? `<g class="more" transform="translate(${W - 20},${H + 1})"><title>Ще ${hiddenRel.length} ${pl(hiddenRel.length, 'родич', 'родичі', 'родичів')} не показано: ${esc(hiddenRel.slice(0, 4).map(x => fullName(P[x])).join(', '))}${hiddenRel.length > 4 ? '…' : ''}. Натисніть, щоб побудувати дерево від цієї людини</title><rect x="-44" y="-10" width="44" height="20" rx="10"/><text x="-22" y="4" text-anchor="middle">ще ${hiddenRel.length}</text></g>` : '';
     nodes += `<g class="${cls}" data-id="${id}" transform="translate(${p.x},${p.y})" tabindex="0" role="button" aria-label="${esc(fullName(q))}, ${esc(yt)}">
       <rect class="card" width="${W}" height="${H}" rx="18"/>${av}
       ${nm}
@@ -2513,7 +2518,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204105950';
+const BUILD = '20261204111512';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
