@@ -428,6 +428,8 @@ fieldset.fld{border:0;padding:0;margin:0}
 .acc-row .meta b{color:var(--ink);font-weight:600}
 .hide-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .hchip{display:inline-flex;align-items:center;gap:2px;background:rgba(229,72,77,.12);color:var(--danger);border-radius:99px;padding:3px 4px 3px 10px;font-weight:600}
+.hchip select{border:0;background:rgba(229,72,77,.10);color:inherit;font:inherit;font-weight:600;border-radius:99px;padding:2px 4px;margin-left:6px;cursor:pointer}
+.hchip select:focus-visible{outline:2px solid var(--danger);outline-offset:1px}
 .hchip button{border:0;background:none;color:inherit;width:22px;height:22px;border-radius:50%;font-size:16px;line-height:1}
 .hchip button:hover{background:rgba(229,72,77,.16)}
 .hcheck{display:flex;gap:6px;align-items:center}
@@ -2536,21 +2538,28 @@ function hiddenSetLocal(roots, start) {
   const ids = Object.keys(P), nb = {}; ids.forEach(id => { nb[id] = []; });
   const link = (a, b) => { if (P[a] && P[b] && a !== b) { nb[a].push(b); nb[b].push(a); } };
   ids.forEach(id => { link(id, P[id].father); link(id, P[id].mother); spousesOf(id).forEach(s => link(id, s)); });
-  const core = new Set(), st = roots.filter(id => P[id]);
-  while (st.length) { const id = st.pop(); if (core.has(id)) continue; core.add(id); kidsOf(id).forEach(k => st.push(k.id)); }
+  // як на сервері (hiddenInfo_): гілка «id» — і нащадки, «id:a» — і пращури, «id:b» — і те, і те
+  const R = roots.map(hideTok).filter(r => r && P[r.id]), core = new Set(), vd = new Set(), vu = new Set();
+  const st = R.filter(r => r.mode !== 'a').map(r => r.id);
+  while (st.length) { const id = st.pop(); if (vd.has(id)) continue; vd.add(id); core.add(id); kidsOf(id).forEach(k => st.push(k.id)); }
+  const su = R.filter(r => r.mode !== 'd').map(r => r.id);
+  while (su.length) { const id = su.pop(); if (vu.has(id)) continue; vu.add(id); core.add(id); [P[id].father, P[id].mother].forEach(x => { if (x && P[x]) su.push(x); }); }
   const reach = from => { const V = new Set([from]), q = [from]; while (q.length) { const x = q.pop(); nb[x].forEach(y => { if (!V.has(y) && !core.has(y)) { V.add(y); q.push(y); } }); } return V; };
   const anchor = start && P[start] && !core.has(start) ? start : null;   // як на сервері: лише стартова людина, інакше найбільша частина
   let vis = anchor ? reach(anchor) : null;
   if (!vis) { const seen = new Set(); vis = new Set(); ids.slice().sort().forEach(id => { if (core.has(id) || seen.has(id)) return; const V = reach(id); V.forEach(x => seen.add(x)); if (V.size > vis.size) vis = V; }); }
-  const H = new Set(ids.filter(id => !vis.has(id))); roots.forEach(id => H.add(id));
+  const H = new Set(ids.filter(id => !vis.has(id))); roots.map(hideTok).filter(Boolean).forEach(r => H.add(r.id));
   return H;
 }
-const hideIdsOf = a => String(a.hide || '').split(',').filter(Boolean);
+/* Прихована гілка в «Доступах»: «id» — людина й нащадки, «id:a» — людина й пращури, «id:b» — і те, і те. */
+function hideTok(t) { const m = /^([A-Za-z0-9_-]{1,40})(?::([ab]))?$/.exec(String(t || '').trim()); return m ? { id: m[1], mode: m[2] || 'd' } : null; }
+const HMODES = { d: 'і нащадки', a: 'і пращури', b: 'і пращури, і нащадки' };
+const hideIdsOf = a => String(a.hide || '').split(',').filter(t => hideTok(t));
 function hideRow(a, i, ppl) {
-  const ids = hideIdsOf(a), H = new Set([...hiddenSetLocal(ids, a.start)].filter(id => P[id]));
+  const toks = hideIdsOf(a), ids = toks.map(t => hideTok(t).id), H = new Set([...hiddenSetLocal(toks, a.start)].filter(id => P[id]));
   return `<div class="meta hide-row"><span>Приховати гілки:</span>
-      ${ids.map(id => { const nm = P[id] ? fullName(P[id]) + ' і нащадки' : 'гілка людини, яку видалили з дерева';
-        return `<span class="hchip">${esc(nm)}<button type="button" data-unhide="${i}" data-pid="${id}" aria-label="Показувати: ${esc(nm)}">×</button></span>`; }).join('')}
+      ${toks.map(t => { const { id, mode } = hideTok(t), nm = P[id] ? fullName(P[id]) : 'людина, яку видалили з дерева';
+        return `<span class="hchip">${esc(nm)}<select data-hmode="${i}" data-pid="${id}" aria-label="Що ховати разом із ${esc(nm)}">${Object.entries(HMODES).map(([k, v]) => `<option value="${k}" ${k === mode ? 'selected' : ''}>${v}</option>`).join('')}</select><button type="button" data-unhide="${i}" data-pid="${id}" aria-label="Показувати: ${esc(nm)}">×</button></span>`; }).join('')}
       <select data-hide="${i}" aria-label="Приховати гілку людини"><option value="">+ приховати гілку людини</option>${ppl.filter(p => !ids.includes(p.id)).map(p => `<option value="${p.id}">${esc(fullName(p))}</option>`).join('')}</select></div>
     ${ids.length ? `<div class="meta">Не бачить ${H.size} ${pl(H.size, 'особу', 'особи', 'осіб')}: ${esc([...H].slice(0, 6).map(id => fullName(P[id])).join(', '))}${H.size > 6 ? '…' : ''}</div>
     <label class="meta hcheck" for="ht-${i}"><input type="checkbox" id="ht-${i}" data-htag="${i}" ${a.hideTagged !== '0' ? 'checked' : ''}> ховати й спільні фото, де позначено когось із прихованих</label>` : ''}`;
@@ -2603,7 +2612,7 @@ async function openAccess(refetch = true) {
     }
     if (t.dataset.unhide != null) {
       const a = ix('unhide'), pid = t.dataset.pid;
-      return accessCall({ id: a.id, hide: hideIdsOf(a).filter(x => x !== pid) }, `${a.name} знову бачить цю гілку`);
+      return accessCall({ id: a.id, hideWas: a.hide || '', hide: hideIdsOf(a).filter(x => hideTok(x).id !== pid) }, `${a.name} знову бачить цю гілку`);
     }
     if (t.dataset.cp != null) { const a = ix('cp'); try { await navigator.clipboard.writeText(linkOf(a)); toast('Посилання скопійовано. Надішліть його ' + a.name); } catch (er) { toast('Не вдалося скопіювати. Виділіть посилання й скопіюйте вручну.'); } }
     if (t.dataset.off != null) {
@@ -2628,7 +2637,11 @@ async function openAccess(refetch = true) {
     const t = e.target;
     if (t.dataset.hide != null && t.value) {
       const a = accessItems[+t.dataset.hide], ids = hideIdsOf(a).concat(t.value);
-      return accessCall({ id: a.id, hide: ids }, `${a.name} більше не бачить гілку: ${fullName(P[t.value])}`);
+      return accessCall({ id: a.id, hideWas: a.hide || '', hide: ids }, `${a.name} більше не бачить гілку: ${fullName(P[t.value])}`);
+    }
+    if (t.dataset.hmode != null) {
+      const a = accessItems[+t.dataset.hmode], pid = t.dataset.pid, m = HMODES[t.value] ? t.value : 'd';
+      return accessCall({ id: a.id, hideWas: a.hide || '', hide: hideIdsOf(a).map(x => hideTok(x).id === pid ? (m === 'd' ? pid : pid + ':' + m) : x) }, `${a.name}: ${P[pid] ? fullName(P[pid]) + ' ' : ''}${HMODES[m]} — приховано`);
     }
     if (t.dataset.htag != null) { const a = accessItems[+t.dataset.htag]; return accessCall({ id: a.id, hideTagged: t.checked }, 'Збережено'); }
     if (t.dataset.start != null) { const a = accessItems[+t.dataset.start]; accessCall({ id: a.id, start: t.value }, `${a.name}: стартова людина збережена`); }
@@ -3099,7 +3112,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204162420';
+const BUILD = '20261204165337';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
