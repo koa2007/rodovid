@@ -1408,7 +1408,7 @@ function renderPanel() {
     <div class="p-body">
       <div class="actions">
         ${p.id !== focus ? `<button class="btn primary" type="button" data-act="focus">${ic('tree')}Дерево навколо</button>` : ''}
-        ${ed ? `<button class="btn" type="button" data-act="edit">${ic('edit')}Редагувати</button><button class="btn danger icon-only" type="button" data-act="del" title="Видалити людину" aria-label="Видалити людину">${ic('trash')}</button>` : ''}
+        ${ed ? `<button class="btn icon-only" type="button" data-act="edit" title="Редагувати" aria-label="Редагувати">${ic('edit')}</button><button class="btn danger icon-only" type="button" data-act="del" title="Видалити людину" aria-label="Видалити людину">${ic('trash')}</button>` : ''}
       </div>
       ${p.check && can() ? `<div class="chk-note"><span class="chk-dot" aria-hidden="true"></span><div><b>Потрібно перевірити</b>${p.checkNote ? `<span>${esc(p.checkNote)}</span>` : ''}</div></div>` : ''}
       ${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}
@@ -2487,7 +2487,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204102530';
+const BUILD = '20261204102646';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
