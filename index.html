@@ -199,6 +199,12 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .node .card{fill:var(--card);stroke:transparent;stroke-width:2;filter:drop-shadow(0 2px 3px rgba(21,26,45,.06)) drop-shadow(0 10px 18px rgba(21,26,45,.09));transition:stroke .15s}
 .node:hover .card{stroke:var(--accent-soft);filter:drop-shadow(0 4px 6px rgba(21,26,45,.08)) drop-shadow(0 16px 28px rgba(21,26,45,.14))}
 .node.focus .card{stroke:var(--accent)}
+.node.line .card{stroke:var(--accent);stroke-opacity:.4}
+.vmenu{position:absolute;z-index:30;min-width:280px;background:var(--card);border-radius:16px;box-shadow:var(--sh-lg);padding:6px;display:grid;gap:2px}
+.vmenu .m-item{align-items:flex-start}
+.vmenu .m-item small{display:block;font-weight:500;color:var(--muted);font-size:calc(12.5px*var(--fs));margin-top:2px}
+.vmenu .m-item .ck{width:18px;height:18px;flex:none;margin-top:1px;color:var(--accent);visibility:hidden}
+.vmenu .m-item[aria-checked="true"] .ck{visibility:visible}
 .node.sel .card{stroke:var(--accent);filter:drop-shadow(0 0 0 rgba(0,0,0,0)) drop-shadow(0 10px 26px rgba(61,90,254,.32))}
 .node.drop .card{stroke:var(--accent);stroke-dasharray:7 5}
 .node:focus-visible .card{stroke:var(--accent)}
@@ -569,6 +575,7 @@ fieldset.fld{border:0;padding:0;margin:0}
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/></symbol>
   <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
   <symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -658,11 +665,13 @@ fieldset.fld{border:0;padding:0;margin:0}
     <button type="button" id="zBack" hidden aria-label="Назад — попередній вид дерева"><svg class="i"><use href="#i-back"/></svg><span class="lbl">Назад</span></button>
     <button type="button" id="zMe" title="Побудувати дерево від вас"><svg class="i"><use href="#i-me"/></svg><span class="lbl">До мене</span></button>
     <button type="button" id="zFocus"><svg class="i"><use href="#i-target"/></svg><span class="lbl">До центру</span></button>
+    <button type="button" id="zView" aria-haspopup="menu" aria-expanded="false" aria-controls="vMenu" title="Як розставити картки на дереві"><svg class="i"><use href="#i-tree"/></svg><span class="lbl">Вигляд</span></button>
     <button type="button" id="zReset" title="Повернути автоматичне розташування карток у цьому виді" aria-label="Розташувати автоматично" hidden><svg class="i"><use href="#i-magic"/></svg><span class="lbl">Автоматично</span></button>
     <span class="sep zb-opt"></span>
     <button type="button" id="zFollow" class="rel-tg zb-opt" role="switch" aria-checked="false" title="Пересувати дерево так, щоб людина, на яку натиснули, була посередині"><span class="sw" aria-hidden="true"></span><span class="lbl">Центрувати по кліку</span></button>
     <button type="button" id="zCous" hidden class="rel-tg zb-opt" role="switch" aria-checked="false" title="Показувати дітей дядьків і тіток"><span class="sw" aria-hidden="true"></span><span class="lbl">Двоюрідні</span></button>
   </div>
+  <div class="vmenu" id="vMenu" role="menu" aria-label="Вигляд дерева" hidden></div>
   <div class="help glass" id="help">
     <button class="x" type="button" id="helpX" aria-label="Закрити підказку">×</button>
     <strong>Як користуватись</strong>
@@ -938,10 +947,23 @@ function geometry(pos) {
     const K = pos.get(k); let o, gk;
     if (fa && mo && cpl.has(key(fa, mo))) { o = cpl.get(key(fa, mo)); gk = key(fa, mo); }
     else { const pid = fa && mo ? (Math.abs(pos.get(fa).x - K.x) <= Math.abs(pos.get(mo).x - K.x) ? fa : mo) : (fa || mo), pp = pos.get(pid); o = [pp.x + W / 2, pp.y + H]; gk = pid; }
-    d += curve(o[0], o[1], K.x + W / 2, K.y);
-    links.push({ k, fa: q.father && pos.has(q.father) ? q.father : '', mo: q.mother && pos.has(q.mother) ? q.mother : '', o, t: [K.x + W / 2, K.y], path: curve(o[0], o[1], K.x + W / 2, K.y) });
     if (!groups.has(gk)) groups.set(gk, { o, kids: [], pair: gk.includes('|') ? gk.split('|') : null, pid: gk.includes('|') ? null : gk });
     groups.get(gk).kids.push(k);
+  });
+  /* Лінії до дітей «гребінкою»: від батьків донизу, рівна перекладина над рядом дітей і відвісно до кожного.
+     Хто нижче за ряд (бездітні брати й сестри стовпчиком, переставлені вручну) — збоку, по «хребту» зліва від картки.
+     Діти вище за батьків (переставили вручну) — плавною дугою, як раніше. */
+  groups.forEach(g => {
+    const [ox, oy] = g.o, top = Math.min(...g.kids.map(k => pos.get(k).y)), bus = top - GY / 2;
+    g.kids.forEach(k => {
+      const q = P[k], K = pos.get(k), kx = K.x + W / 2;
+      let path, ea, eb;
+      if (bus - oy < 10) { path = curve(ox, oy, kx, K.y); ea = curveAt(ox, oy, kx, K.y, .38); eb = curveAt(ox, oy, kx, K.y, .86); }
+      else if (K.y - top < 4) { path = `M${ox} ${oy}V${bus}H${kx}V${K.y}`; ea = [kx, bus + 12]; eb = [kx, K.y - 12]; }
+      else { const sx = K.x - 14, my = K.y + H / 2; path = `M${ox} ${oy}V${bus}H${sx}V${my}H${K.x}`; ea = [sx, my - 30]; eb = [K.x - 7, my]; }
+      d += path;
+      links.push({ k, fa: q.father && pos.has(q.father) ? q.father : '', mo: q.mother && pos.has(q.mother) ? q.mother : '', o: g.o, t: [kx, K.y], path, ea, eb });
+    });
   });
   // «пучок» дітей: пара — на лінії подружжя; один із батьків, у якого є подружжя, — під його карткою
   groups.forEach(g => {
@@ -955,14 +977,40 @@ function geometry(pos) {
   pos.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x + W); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y + H); });
   return { d, dc: '', hearts, bundles, links, minX, maxX, minY, maxY };
 }
+/* Найстарший предок людини — той, від кого на дереві найбільше нащадків (за рівності — по батьковій лінії). */
+function topAncestor(id) {
+  const seen = new Set(), tops = [], st = [id];
+  while (st.length) {
+    const x = st.pop(); if (seen.has(x) || !P[x]) continue; seen.add(x);
+    const ps = [P[x].mother, P[x].father].filter(y => y && P[y]);
+    if (!ps.length) tops.push(x); else ps.forEach(y => st.push(y));
+  }
+  const count = t => { const v = new Set(), s = [t]; while (s.length) { const y = s.pop(); if (v.has(y)) continue; v.add(y); kidsOf(y).forEach(k => s.push(k.id)); } return v.size; };
+  let best = id, bn = -1;
+  tops.forEach(t => { const n = count(t); if (n > bn) { best = t; bn = n; } });
+  return best;
+}
+/* Вигляд дерева: tidy — від батьків людини (охайно), clan — від найстаршої пари, me — людина посередині. */
+let VIEW = ['tidy', 'clan', 'me'].includes(store.get('rodovid-view')) ? store.get('rodovid-view') : 'tidy';
+const VIEWS = { tidy: ['Охайне дерево', 'Батьки й діти, бездітні — стовпчиком'], clan: ['Від прародича', 'Уся родина від найстаршої пари'], me: ['Моя лінія по центру', 'Предки вгорі, діти внизу, решта збоку'] };
+/* Ручні зсуви карток — окремо для кожного вигляду (у кожному картки стоять по-різному). */
+const vkey = () => VIEW === 'tidy' ? focus : (VIEW === 'clan' ? 'c-' : 'm-') + focus;
+const CG = 18;   // проміжок між картками в стовпчику
+const leaf = id => !spousesOf(id).length && !kidsOf(id).length;
+/* Бездітних і неодружених братів і сестер (від трьох) ставимо стовпчиком — дерево не розтягується в довгий ряд. */
+const splitKids = ks => { const lv = ks.filter(k => leaf(k.id)); return lv.length >= 3 ? { fam: ks.filter(k => !leaf(k.id)), col: lv } : { fam: ks, col: [] }; };
 function layout() {
   const pos = new Map(); let d = '', dc = ''; const hearts = [], bundles = [];
   const f = P[focus];
   let root = f, rootGen = 0;
-  if (f.father && P[f.father]) { root = P[f.father]; rootGen = -1; }
-  else if (f.mother && P[f.mother]) { root = P[f.mother]; rootGen = -1; }
+  if (VIEW === 'clan') root = P[topAncestor(f.id)];
+  else if (VIEW === 'tidy') {
+    if (f.father && P[f.father]) { root = P[f.father]; rootGen = -1; }
+    else if (f.mother && P[f.mother]) { root = P[f.mother]; rootGen = -1; }
+  }
   const memo = new Map();
   const put = (id, x, gen) => { if (!pos.has(id)) pos.set(id, { x, y: gen * (H + GY), gen }); };
+  const putAt = (id, x, y) => { if (!pos.has(id)) pos.set(id, { x, y, gen: Math.round(y / (H + GY)) }); };
   const unitW = n => W * (1 + n) + SG * n;
   /* Поставити людину з подружжям одним блоком у ряд gen на краю (ліворуч/праворуч від уже зайнятого).
      edge = { lo, hi } — межі ряду, оновлюються. Повертає xOf для членів блоку. */
@@ -982,7 +1030,25 @@ function layout() {
   const rowEdge = gen => { const r = [...pos.values()].filter(q => q.gen === gen);
     return r.length ? { lo: Math.min(...r.map(q => q.x)), hi: Math.max(...r.map(q => q.x + W)) } : null; };
   const GG = GX * 2;   /* wider gap between children of different marriages */
-  const groupsW = (gs, depth) => gs.length ? gs.reduce((s, g) => s + g.kids.reduce((a, k) => a + dW(k.id, depth + 1), 0) + GX * (g.kids.length - 1), 0) + GG * (gs.length - 1) : 0;
+  const gW = (g, depth) => { const s = splitKids(g.kids), n = s.fam.length + (s.col.length ? 1 : 0);
+    return s.fam.reduce((a, k) => a + dW(k.id, depth + 1), 0) + (s.col.length ? W + 14 : 0) + GX * (n - 1); };
+  const groupsW = (gs, depth) => gs.length ? gs.reduce((s, g) => s + gW(g, depth), 0) + GG * (gs.length - 1) : 0;
+  /* Висота гілки людини (з урахуванням стовпчиків) — щоб знайти їй вільне місце. */
+  function spanH(id, depth) {
+    const gs = depth > 10 ? [] : kidGroups(id, arrange(id, spousesSorted(id)));
+    let h = H;
+    gs.forEach(g => { const s = splitKids(g.kids);
+      s.fam.forEach(k => { h = Math.max(h, H + GY + spanH(k.id, depth + 1)); });
+      if (s.col.length) h = Math.max(h, H + GY + s.col.length * (H + CG) - CG); });
+    return h;
+  }
+  const blocked = (x, y, w, h) => [...pos.values()].some(q => q.x < x + w + SG / 2 && q.x + W > x - SG / 2 && q.y < y + h && q.y + H > y);
+  /* Найближче до cx (центру) вільне місце для блоку w×h у рядку y; немає — null. */
+  function nearFree(cx, y, w, h) {
+    const step = (W + SG) / 2;
+    for (let i = 0; i < 120; i++) { const x = cx - w / 2 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step; if (!blocked(x, y, w, h)) return x; }
+    return null;
+  }
   function dW(id, depth) {
     if (memo.has(id)) return memo.get(id);
     const order = arrange(id, spousesSorted(id)), gs = depth > 10 ? [] : kidGroups(id, order);
@@ -1008,10 +1074,9 @@ function layout() {
     if (!gs.length) return;
     let x = left + (w - groupsW(gs, depth)) / 2;
     gs.forEach(g => {
-      const [ox, oy] = origin.get(g.other) || origin.get(null);
-      // «пучок» дітей: перетягнути на сердечко — діти цієї пари; на картку одного з батьків — лише його діти
-      if (g.other || spousesSorted(id).length) bundles.push({ x: ox, y: oy + 14, pid: id, other: g.other || '', kids: g.kids.map(k => k.id) });
-      g.kids.forEach(k => { placeDesc(k.id, x, gen + 1, depth + 1); const pk = pos.get(k.id); if (pk) d += curve(ox, oy, pk.x + W / 2, pk.y); x += dW(k.id, depth + 1) + GX; });
+      const s = splitKids(g.kids);
+      s.fam.forEach(k => { placeDesc(k.id, x, gen + 1, depth + 1); x += dW(k.id, depth + 1) + GX; });
+      if (s.col.length) { s.col.forEach((k, i) => putAt(k.id, x + 14, (gen + 1) * (H + GY) + i * (H + CG))); x += W + 14 + GX; }
       x += GG - GX;
     });
   }
@@ -1038,8 +1103,15 @@ function layout() {
     if (depth <= 2) {
       const sibs = Object.values(P).filter(k => k.id !== id && !pos.has(k.id) && (ps.includes(k.father) || ps.includes(k.mother))).sort(byBorn);
       if (sibs.length) {
-        const side = align === 'left' ? 'left' : 'right', edge = rowEdge(c.gen);
-        sibs.forEach(sb => {
+        const side = align === 'left' ? 'left' : 'right', edge = rowEdge(c.gen), sp2 = splitKids(sibs);
+        // бездітні дядьки й тітки — одним стовпчиком одразу біля свого брата/сестри, за краєм усіх рядів, які він перетинає
+        if (sp2.col.length) {
+          const h = sp2.col.length * (H + CG), y0 = c.y, near = [...pos.values()].filter(q => q.y < y0 + h && q.y + H > y0);
+          const x0 = side === 'left' ? Math.min(edge.lo, ...near.map(q => q.x)) - SG - W : Math.max(edge.hi, ...near.map(q => q.x + W)) + SG + 14;
+          sp2.col.forEach((k, i) => putAt(k.id, x0, y0 + i * (H + CG)));
+          if (side === 'left') edge.lo = Math.min(edge.lo, x0 - 14); else edge.hi = Math.max(edge.hi, x0 + W);
+        }
+        sp2.fam.forEach(sb => {
           if (pos.has(sb.id)) return;
           const u = placeUnit(sb.id, c.gen, side, edge);
           d += curve(ox, oy, u.xOf(sb.id) + W / 2, c.y);
@@ -1065,7 +1137,7 @@ function layout() {
     ps.forEach(q => placeAnc(q, 'center', 0, depth + 1));
   }
   placeDesc(root.id, 0, rootGen, 0);
-  const otherId = root.id === f.id ? spousesSorted(root.id)[0] : (root.id === f.father ? f.mother : f.father);
+  const otherId = root.id === f.father ? f.mother : root.id === f.mother ? f.father : spousesSorted(root.id)[0];
   const ra = pos.get(root.id), rb = otherId && pos.get(otherId);
   if (rb && Math.abs(ra.x - rb.x) <= W + SG + 1) {
     const [l, r] = ra.x < rb.x ? [root.id, otherId] : [otherId, root.id];
@@ -1083,23 +1155,25 @@ function layout() {
       if (pos.has(q.id)) return;
       const sp = spousesOf(q.id).find(x => pos.has(x)), par = [q.father, q.mother].find(x => x && pos.has(x)), kid = kidsOf(q.id).find(k => pos.has(k.id));
       if (!sp && !par && !kid) return;
+      // кожного ставимо в найближче вільне місце біля рідних, а не на далекий край дерева
       if (!sp && !par && kid) {
-        const c = pos.get(kid.id), gen = c.gen - 1, other = [kid.father, kid.mother].find(x => x && x !== q.id && pos.has(x));
+        const c = pos.get(kid.id), y = c.y - (H + GY), other = [kid.father, kid.mother].find(x => x && x !== q.id && pos.has(x));
         const want = other ? pos.get(other).x + (P[q.id].sex === 'f' ? W + SG : -(W + SG)) : c.x;
-        if (rowFree(gen, want)) { put(q.id, want, gen); changed = true; return; }
-        put(q.id, Math.max(rightEdge(gen), [...pos.values()].filter(r => r.gen === gen).reduce((m, r) => Math.max(m, r.x + W + SG), -Infinity)), gen); changed = true; return;
+        const x = !blocked(want, y, W, H) ? want : nearFree(want + W / 2, y, W, H);
+        putAt(q.id, x != null ? x : rightEdge(c.gen - 1), y); changed = true; return;
       }
       if (sp) {   // чоловік/дружина — поруч із парою, якщо там вільно (діти підтягнуться наступними кругами)
-        const s0 = pos.get(sp), near = [s0.x + W + SG, s0.x - (W + SG)].find(x => rowFree(s0.gen, x));
-        if (near != null) { put(q.id, near, s0.gen); changed = true; return; }
+        const s0 = pos.get(sp), near = [s0.x + W + SG, s0.x - (W + SG)].find(x => !blocked(x, s0.y, W, H));
+        if (near != null) { putAt(q.id, near, s0.y); changed = true; return; }
       }
-      const gen = sp ? pos.get(sp).gen : pos.get(par).gen + 1;
-      placeDesc(q.id, rightEdge(gen), gen, 0); changed = true;
+      const base = pos.get(sp || par), gen = sp ? base.gen : base.gen + 1;
+      const w = dW(q.id, 0), x = nearFree(base.x + W / 2, gen * (H + GY), w, spanH(q.id, 0));
+      placeDesc(q.id, x != null ? x : rightEdge(gen), gen, 0); changed = true;
     });
   }
   // власні зсуви людини для цього виду; лінії будуємо ПІСЛЯ них — за остаточними місцями карток
   const auto = new Map([...pos].map(([id, p]) => [id, { x: p.x, y: p.y }]));
-  const offs = LAYOUT[focus] || {};
+  const offs = LAYOUT[vkey()] || {};
   pos.forEach((p, id) => { const o = offs[id]; if (o) { p.x += o[0]; p.y += o[1]; } });
   // страховка від накладання карток (напр., дві переставлені вручну лягли в одне місце)
   const over = (a, b) => Math.abs(a.x - b.x) < W - 8 && Math.abs(a.y - b.y) < H - 8;
@@ -1234,14 +1308,17 @@ function render() {
     return;
   }
   L = layout();
-  $('#zReset').hidden = !LAYOUT[focus];   // «Автоматично» — лише коли в цьому виді є переставлені картки
+  // «Від прародича»: пряма лінія людини (її предки) трохи виділена, щоб знайти себе серед усього роду
+  const lineage = new Set();
+  if (VIEW === 'clan') { const st = [focus]; while (st.length) { const x = st.pop(); [P[x].father, P[x].mother].forEach(y => { if (y && P[y] && !lineage.has(y)) { lineage.add(y); st.push(y); } }); } }
+  $('#zReset').hidden = !LAYOUT[vkey()];   // «Автоматично» — лише коли в цьому виді є переставлені картки
   let nodes = '';
   const RL = relLabels();
   L.pos.forEach((p, id) => {
     const q = P[id]; const rl = RL && RL.get(id);
     const relChip = rl ? (() => { const fs = 11.5, tw = Math.ceil(measure(rl, 700, fs)) + 18;
       return `<g transform="translate(14,-10)"><rect class="rel-bg${id === (P[selected] ? selected : focus) ? ' base' : ''}" width="${tw}" height="20" rx="10"/><text class="rel-tx${id === (P[selected] ? selected : focus) ? ' base' : ''}" x="${tw / 2}" y="14" text-anchor="middle">${esc(rl)}</text></g>`; })() : '';
-    const cls = ['node', id === focus ? 'focus' : '', id === selected ? 'sel' : ''].join(' ');
+    const cls = ['node', id === focus ? 'focus' : '', id === selected ? 'sel' : '', lineage.has(id) ? 'line' : ''].join(' ');
     const ph = q.photos && q.photos[q.main];
     const g = q.sex === 'f' ? 'gf' : 'gm';
     const av = `<g transform="translate(0,4)"><circle cx="44" cy="42" r="29" fill="url(#${g})"/><circle cx="44" cy="42" r="26" fill="var(--card)"/>` + (ph
@@ -1270,8 +1347,8 @@ function render() {
 function linksHtml(L) {
   const ed = can();
   return L.links.map(l => `<g class="lnk" data-k="${l.k}" data-fa="${l.fa}" data-mo="${l.mo}"><path class="ln" d="${l.path}"/>${ed ? `<path class="ln-hit" d="${l.path}"/>
-    <circle class="ln-end" data-end="top" cx="${curveAt(l.o[0], l.o[1], l.t[0], l.t[1], .38)[0]}" cy="${curveAt(l.o[0], l.o[1], l.t[0], l.t[1], .38)[1]}" r="6"><title>Перетягніть на іншу людину — вона стане батьком чи матірʼю. На вільне місце — відʼєднати</title></circle>
-    <circle class="ln-end" data-end="bot" cx="${curveAt(l.o[0], l.o[1], l.t[0], l.t[1], .86)[0]}" cy="${curveAt(l.o[0], l.o[1], l.t[0], l.t[1], .86)[1]}" r="6"><title>Перетягніть на іншу людину — вона стане дитиною цих батьків. На вільне місце — відʼєднати</title></circle>` : ''}</g>`).join('');
+    <circle class="ln-end" data-end="top" cx="${l.ea[0]}" cy="${l.ea[1]}" r="6"><title>Перетягніть на іншу людину — вона стане батьком чи матірʼю. На вільне місце — відʼєднати</title></circle>
+    <circle class="ln-end" data-end="bot" cx="${l.eb[0]}" cy="${l.eb[1]}" r="6"><title>Перетягніть на іншу людину — вона стане дитиною цих батьків. На вільне місце — відʼєднати</title></circle>` : ''}</g>`).join('');
 }
 function heartsHtml(L) {
   return L.hearts.map(h => {
@@ -1378,11 +1455,11 @@ async function dropCard(e, c) {
       const mine = new Set(c.ids);
       const hit = c.ids.some(x => { const m = L.pos.get(x); return [...L.pos].some(([id, q]) => !mine.has(id) && Math.abs(q.x - m.x) < W - 8 && Math.abs(q.y - m.y) < H - 8); });
       if (hit) { toast(c.whole ? 'Родина наїжджає на інші картки — покладіть на вільне місце' : 'Тут уже є картка — покладіть на вільне місце'); render(); return; }
-      const v = LAYOUT[focus] = LAYOUT[focus] || {};
+      const vk = vkey(), v = LAYOUT[vk] = LAYOUT[vk] || {};
       c.ids.forEach(x => { const a = L.auto.get(x), m = L.pos.get(x); if (!a) return;
         const dx = Math.round(m.x - a.x), dy = Math.round(m.y - a.y);
         if (Math.abs(dx) < 2 && Math.abs(dy) < 2) delete v[x]; else v[x] = [dx, dy]; });
-      if (!Object.keys(v).length) delete LAYOUT[focus];
+      if (!Object.keys(v).length) delete LAYOUT[vk];
       saveLayout();
     }
     render(); return;
@@ -1646,6 +1723,32 @@ $('#zAll').onclick = fitAll;
 $('#zReset').onclick = resetLayout;
 $('#zBack').onclick = goBack;
 $('#zMe').onclick = goMe;
+/* «Вигляд дерева»: три способи розставити картки; вибір запамʼятовується за людиною. */
+function syncView() {
+  $('#vMenu').innerHTML = Object.entries(VIEWS).map(([k, [t, s]]) => `<button type="button" role="menuitemradio" class="m-item" data-view="${k}" aria-checked="${k === VIEW}"><svg class="i ck"><use href="#i-check"/></svg><span>${t}<small>${s}</small></span></button>`).join('');
+}
+function openViewMenu() {
+  const m = $('#vMenu'), b = $('#zView'), st = m.parentNode.getBoundingClientRect(), r = b.getBoundingClientRect();
+  syncView(); m.hidden = false; b.setAttribute('aria-expanded', 'true');
+  m.style.left = Math.max(8, Math.min(r.left - st.left, st.width - m.offsetWidth - 8)) + 'px';
+  m.style.bottom = (st.bottom - r.top + 10) + 'px';
+  (m.querySelector('[aria-checked="true"]') || m.querySelector('.m-item')).focus();
+}
+function closeViewMenu(back) { const m = $('#vMenu'); if (m.hidden) return; m.hidden = true; $('#zView').setAttribute('aria-expanded', 'false'); if (back) $('#zView').focus(); }
+function setView(v) {
+  closeViewMenu(true);
+  if (!VIEWS[v] || v === VIEW) return;
+  VIEW = v; store.set('rodovid-view', v); savePrefs(); render(); centerOn(focus);
+  toast(`Вигляд: ${VIEWS[v][0]}`);
+}
+$('#zView').onclick = e => { e.stopPropagation(); $('#vMenu').hidden ? openViewMenu() : closeViewMenu(); };
+$('#vMenu').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
+$('#vMenu').addEventListener('keydown', e => {
+  const its = [...$('#vMenu').querySelectorAll('.m-item')], i = its.indexOf(document.activeElement);
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeViewMenu(true); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); its[(i + (e.key === 'ArrowDown' ? 1 : its.length - 1)) % its.length].focus(); }
+});
+document.addEventListener('pointerdown', e => { if (!$('#vMenu').hidden && !e.target.closest('#vMenu,#zView')) closeViewMenu(); }, true);
 $('#zFocus').onclick = () => L && centerOn(selected && L.pos.has(selected) ? selected : focus, .85);
 /* text size: remembered per viewer */
 const FS = [.85, 1, 1.2, 1.4, 1.65], FS_BASE = 1.1;
@@ -1695,8 +1798,8 @@ function saveLayout() {
   layoutT = setTimeout(() => { api('layoutSave', { layout: LAYOUT }).catch(e => fail(e)); }, 600);
 }
 function resetLayout() {
-  if (!LAYOUT[focus]) { toast('Цей вид і так розташований автоматично'); return; }
-  delete LAYOUT[focus]; saveLayout(); render(); fitAll(); toast('Картки цього виду розташовано автоматично');
+  if (!LAYOUT[vkey()]) { toast('Цей вид і так розташований автоматично'); return; }
+  delete LAYOUT[vkey()]; saveLayout(); render(); fitAll(); toast('Картки цього виду розташовано автоматично');
 }
 /* Налаштування перегляду їдуть за людиною: зберігаються на сервері в її посиланні (на всіх пристроях однакові),
    а в браузері — лише як запасний варіант, доки сторінка не отримала дані. */
@@ -1704,7 +1807,7 @@ let prefsT = null;
 function savePrefs() {
   if (!me || preview) return;
   clearTimeout(prefsT);
-  prefsT = setTimeout(() => { api('prefsSave', { prefs: { rel: relOn, follow, cousins: cousinsOn, fs: fsI, tour: tourDone, self: selfId || undefined } }).catch(() => {}); }, 800);
+  prefsT = setTimeout(() => { api('prefsSave', { prefs: { rel: relOn, follow, cousins: cousinsOn, fs: fsI, tour: tourDone, self: selfId || undefined, view: VIEW } }).catch(() => {}); }, 800);
 }
 function applyServerPrefs(p) {
   if (typeof p.rel === 'boolean') { relOn = p.rel; store.set('rodovid-rel', relOn ? '1' : '0'); syncRel(); }
@@ -1713,6 +1816,7 @@ function applyServerPrefs(p) {
   if (Number.isInteger(p.fs) && p.fs >= 0 && p.fs < FS.length) { fsI = p.fs; applyFs(false); }
   if (p.tour === true) tourDone = true;
   if (typeof p.self === 'string') selfId = p.self;
+  if (VIEWS[p.view]) { VIEW = p.view; store.set('rodovid-view', VIEW); }
 }
 /* «Це я» і «До мене»: кожен позначає себе на дереві (за людиною, на всіх пристроях), кнопка внизу будує дерево від нього. */
 let selfId = '';
@@ -2930,7 +3034,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204131227';
+const BUILD = '20261204155922';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
