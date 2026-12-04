@@ -534,6 +534,7 @@ fieldset.fld{border:0;padding:0;margin:0}
     <button type="button" id="zFocus"><svg class="i"><use href="#i-target"/></svg><span class="lbl">До центру</span></button>
     <span class="sep"></span>
     <button type="button" id="zFollow" class="rel-tg" role="switch" aria-checked="false" title="Пересувати дерево так, щоб людина, на яку натиснули, була посередині"><span class="sw" aria-hidden="true"></span><span class="lbl">Центрувати по кліку</span></button>
+    <button type="button" id="zCous" class="rel-tg" role="switch" aria-checked="false" title="Показувати дітей дядьків і тіток"><span class="sw" aria-hidden="true"></span><span class="lbl">Двоюрідні</span></button>
   </div>
   <div class="help glass" id="help">
     <button class="x" type="button" id="helpX" aria-label="Закрити підказку">×</button>
@@ -773,6 +774,23 @@ function layout() {
   const memo = new Map();
   const put = (id, x, gen) => { if (!pos.has(id)) pos.set(id, { x, y: gen * (H + GY), gen }); };
   const unitW = n => W * (1 + n) + SG * n;
+  /* Поставити людину з подружжям одним блоком у ряд gen на краю (ліворуч/праворуч від уже зайнятого).
+     edge = { lo, hi } — межі ряду, оновлюються. Повертає xOf для членів блоку. */
+  function placeUnit(id, gen, side, edge) {
+    const sp = spousesSorted(id).filter(x => !pos.has(x)), order = arrange(id, sp), uw = unitW(order.length - 1), y = gen * (H + GY);
+    const ux = side === 'left' ? (edge.lo -= SG + uw) : edge.hi + SG;
+    if (side !== 'left') edge.hi = ux + uw;
+    const xOf = m => ux + order.indexOf(m) * (W + SG);
+    order.forEach(m => put(m, xOf(m), gen));
+    for (let i = 0; i + 1 < order.length; i++) {
+      const a = xOf(order[i]) + W, b2 = xOf(order[i + 1]), pair = [order[i], order[i + 1]];
+      if (!pair.includes(id)) continue;
+      hearts.push({ x: (a + b2) / 2, y: y + H / 2, a: pair[0], b: pair[1], m: marOf(pair[0], pair[1]), d: `M${a} ${y + H / 2}H${b2}` });
+    }
+    return { xOf, order, y };
+  }
+  const rowEdge = gen => { const r = [...pos.values()].filter(q => q.gen === gen);
+    return r.length ? { lo: Math.min(...r.map(q => q.x)), hi: Math.max(...r.map(q => q.x + W)) } : null; };
   const GG = GX * 2;   /* wider gap between children of different marriages */
   const groupsW = (gs, depth) => gs.length ? gs.reduce((s, g) => s + g.kids.reduce((a, k) => a + dW(k.id, depth + 1), 0) + GX * (g.kids.length - 1), 0) + GG * (gs.length - 1) : 0;
   function dW(id, depth) {
@@ -831,21 +849,21 @@ function layout() {
     if (depth <= 2) {
       const sibs = Object.values(P).filter(k => k.id !== id && !pos.has(k.id) && (ps.includes(k.father) || ps.includes(k.mother))).sort(byBorn);
       if (sibs.length) {
-        const row = [...pos.values()].filter(q => q.gen === c.gen);
-        let lo = Math.min(...row.map(q => q.x)), hi = Math.max(...row.map(q => q.x + W));
+        const side = align === 'left' ? 'left' : 'right', edge = rowEdge(c.gen);
         sibs.forEach(sb => {
           if (pos.has(sb.id)) return;
-          const sp = spousesSorted(sb.id).filter(x => !pos.has(x)), order = arrange(sb.id, sp), uw = unitW(order.length - 1);
-          const ux = align === 'left' ? (lo -= SG + uw) : hi + SG;
-          if (align !== 'left') hi = ux + uw;
-          const xOf = m => ux + order.indexOf(m) * (W + SG);
-          order.forEach(m => put(m, xOf(m), c.gen));
-          for (let i = 0; i + 1 < order.length; i++) {
-            const a = xOf(order[i]) + W, b2 = xOf(order[i + 1]), pair = [order[i], order[i + 1]];
-            if (!pair.includes(sb.id)) continue;
-            hearts.push({ x: (a + b2) / 2, y: c.y + H / 2, a: pair[0], b: pair[1], m: marOf(pair[0], pair[1]), d: `M${a} ${c.y + H / 2}H${b2}` });
-          }
-          d += curve(ox, oy, xOf(sb.id) + W / 2, c.y);
+          const u = placeUnit(sb.id, c.gen, side, edge);
+          d += curve(ox, oy, u.xOf(sb.id) + W / 2, c.y);
+          // двоюрідні (за перемикачем): діти дядька/тітки — рядом нижче, теж з краю
+          if (!cousinsOn) return;
+          const ks = kidsOf(sb.id).filter(k => !pos.has(k.id)); if (!ks.length) return;
+          const e2 = rowEdge(c.gen + 1) || { lo: u.xOf(sb.id), hi: u.xOf(sb.id) + W };
+          ks.forEach(k => {
+            const o = otherParent(k, sb.id), adj = o && u.order.includes(o) && Math.abs(u.order.indexOf(o) - u.order.indexOf(sb.id)) === 1;
+            const [kx, ky] = adj ? [(Math.min(u.xOf(o), u.xOf(sb.id)) + W + Math.max(u.xOf(o), u.xOf(sb.id))) / 2, u.y + H / 2] : [u.xOf(sb.id) + W / 2, u.y + H];
+            const u2 = placeUnit(k.id, c.gen + 1, side, e2);
+            d += curve(kx, ky, u2.xOf(k.id) + W / 2, u2.y);
+          });
         });
       }
     }
@@ -1225,6 +1243,11 @@ $('#emptyAdd').onclick = () => {
   render(); renderPanel();
 };
 function setFocus(id) { focus = id; store.set('rodovid-focus', id); render(); centerOn(id); if (selected) renderPanel(); }
+/* Двоюрідні брати й сестри на дереві — за перемикачем (дерево стає ширшим). */
+let cousinsOn = store.get('rodovid-cousins') === '1';
+function syncCousins() { $('#zCous').setAttribute('aria-checked', cousinsOn ? 'true' : 'false'); }
+$('#zCous').onclick = () => { cousinsOn = !cousinsOn; store.set('rodovid-cousins', cousinsOn ? '1' : '0'); syncCousins(); render(); };
+syncCousins();
 /* Центрувати по кліку — за бажанням (Igor: «картинка смикається щоразу»). За замовчуванням вимкнено. */
 let follow = store.get('rodovid-follow') === '1';
 function syncFollow() { $('#zFollow').setAttribute('aria-checked', follow ? 'true' : 'false'); }
@@ -1402,7 +1425,7 @@ function renderForm(p) {
   <div class="panel-scroll"><div class="form-wrap">
     <h2>${editNew ? 'Нова людина' : 'Редагування'}</h2>
     <form class="edit" id="editForm">
-      <div class="fld"><label for="f-given">Імʼя та по батькові</label><input type="text" id="f-given" value="${esc(p.given)}"></div>
+      <div class="fld"><label for="f-given">Імʼя та по батькові</label><input type="text" id="f-given" value="${esc(p.given)}" aria-describedby="h-given"><span class="hint" id="h-given" style="margin:0">Лише імʼя та по батькові, наприклад «Марія Василівна». Прізвище — у полях нижче.</span></div>
       <div class="two"><div class="fld"><label for="f-surname">Прізвище при народженні</label><input type="text" id="f-surname" value="${esc(p.surname)}"></div>
         <div class="fld"><label for="f-married">Прізвище після шлюбу</label><input type="text" id="f-married" value="${esc(p.married || '')}" placeholder="якщо змінювали"></div></div>
       <fieldset class="fld"><legend>Стать</legend><div class="seg">
@@ -2286,7 +2309,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204091701';
+const BUILD = '20261204092344';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
