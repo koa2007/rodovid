@@ -125,6 +125,10 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .m-fs button:hover{background:var(--card)}
 .m-fs b{font-size:12px;color:var(--muted);min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
 .m-item.rel .sw,#mRel .sw{width:30px;height:18px;border-radius:9px;background:var(--line);position:relative;flex:none}
+.m-sw .sw{width:30px;height:18px;border-radius:9px;background:var(--line);position:relative;flex:none}
+.m-sw .sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--card);transition:transform .15s}
+.m-sw[aria-checked="true"] .sw{background:var(--accent)}
+.m-sw[aria-checked="true"] .sw::after{transform:translateX(12px)}
 #mRel .sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--card);transition:transform .15s}
 #mRel[aria-checked="true"] .sw{background:var(--accent)}
 #mRel[aria-checked="true"] .sw::after{transform:translateX(12px)}
@@ -208,6 +212,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .help{position:absolute;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));
   max-width:320px;border-radius:16px;padding:14px 40px 14px 16px;font-size:calc(13px*var(--fs));color:var(--muted);z-index:5}
 .help strong{display:block;color:var(--ink);font-size:calc(14px*var(--fs));margin-bottom:4px}
+@media (max-width:1180px){ .help{bottom:calc(76px + env(safe-area-inset-bottom,0px))} }
 .help .x{position:absolute;top:8px;right:8px;border:0;background:none;color:var(--muted);width:28px;height:28px;border-radius:8px;font-size:calc(18px*var(--fs))}
 .help .x:hover{background:var(--soft)}
 .stage:has(.panel:not([hidden])) .help{display:none}
@@ -455,6 +460,7 @@ fieldset.fld{border:0;padding:0;margin:0}
   .panel{top:auto;left:0;right:0;bottom:0;width:100%;height:min(74%,calc(100% - var(--top-h,88px)));border-radius:22px 22px 0 0}
   @media (prefers-reduced-motion:no-preference){.panel{animation:rise .26s cubic-bezier(.2,.8,.2,1)}}
   .zoombar .lbl{display:none}
+  .zoombar .zb-opt{display:none}
 }
 @keyframes rise{from{transform:translateY(40px)}to{transform:none}}
 .who-name{font-weight:600;font-size:calc(13.5px*var(--fs));padding:0 8px 0 2px;white-space:nowrap}
@@ -548,6 +554,8 @@ fieldset.fld{border:0;padding:0;margin:0}
           <div class="m-only">
             <div class="m-row"><span>Розмір тексту</span><span class="m-fs"><button type="button" role="menuitem" data-m="fsDn" aria-label="Зменшити текст">A−</button><b id="fsVal2">100%</b><button type="button" role="menuitem" data-m="fsUp" aria-label="Збільшити текст">A+</button></span></div>
             <button type="button" role="menuitemcheckbox" aria-checked="false" class="m-item" data-m="btnRel" id="mRel"><span class="sw" aria-hidden="true"></span>Хто кому</button>
+            <button type="button" role="menuitemcheckbox" aria-checked="false" class="m-item m-sw" data-m="zFollow" id="mFollow"><span class="sw" aria-hidden="true"></span>Центрувати по кліку</button>
+            <button type="button" role="menuitemcheckbox" aria-checked="false" class="m-item m-sw" data-m="zCous" id="mCous"><span class="sw" aria-hidden="true"></span>Двоюрідні на дереві</button>
             <button type="button" role="menuitem" class="m-item" data-m="btnDates"><svg class="i"><use href="#i-cal"/></svg>Дати<span class="dbadge" id="datesBadge2" hidden></span></button>
             <div class="m-sep"></div>
           </div>
@@ -581,9 +589,9 @@ fieldset.fld{border:0;padding:0;margin:0}
     <span class="sep"></span>
     <button type="button" id="zAll"><svg class="i"><use href="#i-fit"/></svg><span class="lbl">Усе дерево</span></button>
     <button type="button" id="zFocus"><svg class="i"><use href="#i-target"/></svg><span class="lbl">До центру</span></button>
-    <span class="sep"></span>
-    <button type="button" id="zFollow" class="rel-tg" role="switch" aria-checked="false" title="Пересувати дерево так, щоб людина, на яку натиснули, була посередині"><span class="sw" aria-hidden="true"></span><span class="lbl">Центрувати по кліку</span></button>
-    <button type="button" id="zCous" class="rel-tg" role="switch" aria-checked="false" title="Показувати дітей дядьків і тіток"><span class="sw" aria-hidden="true"></span><span class="lbl">Двоюрідні</span></button>
+    <span class="sep zb-opt"></span>
+    <button type="button" id="zFollow" class="rel-tg zb-opt" role="switch" aria-checked="false" title="Пересувати дерево так, щоб людина, на яку натиснули, була посередині"><span class="sw" aria-hidden="true"></span><span class="lbl">Центрувати по кліку</span></button>
+    <button type="button" id="zCous" class="rel-tg zb-opt" role="switch" aria-checked="false" title="Показувати дітей дядьків і тіток"><span class="sw" aria-hidden="true"></span><span class="lbl">Двоюрідні</span></button>
   </div>
   <div class="help glass" id="help">
     <button class="x" type="button" id="helpX" aria-label="Закрити підказку">×</button>
@@ -1889,13 +1897,15 @@ function menuOpen(on) {
 function syncMenuMirrors() {
   $('#fsVal2').textContent = $('#fsVal').textContent;
   $('#mRel').setAttribute('aria-checked', $('#btnRel').getAttribute('aria-checked'));
+  $('#mFollow').setAttribute('aria-checked', $('#zFollow').getAttribute('aria-checked'));
+  $('#mCous').setAttribute('aria-checked', $('#zCous').getAttribute('aria-checked'));
   $('#datesBadge2').hidden = $('#datesBadge').hidden; $('#datesBadge2').textContent = $('#datesBadge').textContent;
   $('#logoutSep').hidden = $('#btnLogout').hidden;
 }
 menuBtn.onclick = e => { e.stopPropagation(); menuOpen(menuEl.hidden); };
 menuEl.addEventListener('click', e => {
   const m = e.target.closest('[data-m]');
-  if (m) { $('#' + m.dataset.m).click(); syncMenuMirrors(); if (m.dataset.m === 'fsDn' || m.dataset.m === 'fsUp' || m.dataset.m === 'btnRel') return; }
+  if (m) { $('#' + m.dataset.m).click(); syncMenuMirrors(); if (['fsDn', 'fsUp', 'btnRel', 'zFollow', 'zCous'].includes(m.dataset.m)) return; }
   if (e.target.closest('.m-item')) menuOpen(false);
 });
 document.addEventListener('click', e => { if (!menuEl.hidden && !e.target.closest('.menu-wrap')) menuOpen(false); });
@@ -2434,7 +2444,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204100121';
+const BUILD = '20261204100359';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
