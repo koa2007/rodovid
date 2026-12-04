@@ -130,6 +130,9 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .bundle:hover .b-dot{fill:var(--accent-soft)}
 .b-ghost{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-dasharray:6 5;pointer-events:none}
 .mar.drop .heart{stroke:var(--accent);stroke-width:3;fill:var(--accent-soft)}
+.node.drop .card{stroke:var(--accent);stroke-width:3}
+.node.dragging{pointer-events:none;opacity:.85;cursor:grabbing}
+.node.dragging .card{stroke:var(--accent);filter:drop-shadow(0 14px 28px rgba(21,26,45,.22))}
 .mar:hover .heart,.mar:focus-visible .heart{stroke:var(--accent);stroke-width:2}
 .myr{font-weight:700;font-size:10.5px;fill:var(--muted);font-variant-numeric:tabular-nums}
 .mar.div .heart-in{fill:var(--muted)}
@@ -549,7 +552,7 @@ let role = 'viewer', realRole = 'viewer', me = null, version = 0, undo = [], pre
 const can = () => role !== 'viewer' && !preview;   // «Як бачить» — лише перегляд, без змін
 
 function person(id, given, surname, sex, born, died, extra = {}) {
-  return Object.assign({ id, given: given || '', surname: surname || '', sex, born: String(born || ''), died: String(died || ''),
+  return Object.assign({ id, given: given || '', surname: surname || '', married: '', sex, born: String(born || ''), died: String(died || ''),
     bplace: '', dplace: '', note: '', priv: false, father: null, mother: null, spouses: [], mar: {}, photos: [], main: -1 }, extra);
 }
 
@@ -607,12 +610,12 @@ function fromServer(d) {
   d.people = d.people.filter(r => ID_RE.test(r.id || '') && !(r.id in Object.prototype));
   d.people.forEach(r => {
     out[r.id] = person(r.id, r.given, r.surname, r.sex === 'f' ? 'f' : 'm', r.born, r.died,
-      { bplace: r.bplace || '', dplace: r.dplace || '', note: r.note || '', priv: r.priv === '1', father: r.father || null, mother: r.mother || null, _main: r.mainPhoto, updated: r.updated || '' });
+      { married: r.married || '', bplace: r.bplace || '', dplace: r.dplace || '', note: r.note || '', priv: r.priv === '1', father: r.father || null, mother: r.mother || null, _main: r.mainPhoto, updated: r.updated || '' });
   });
   d.marriages.forEach(m => {
     if (!out[m.a] || !out[m.b]) return;
     out[m.a].spouses.push(m.b); out[m.b].spouses.push(m.a);
-    const v = { from: m.from || '', to: m.to || '', end: m.end || '' };
+    const v = { from: m.from || '', to: m.to || '', end: m.end || '', left: m.left || '' };
     out[m.a].mar[m.b] = { ...v }; out[m.b].mar[m.a] = { ...v };
   });
   d.photos.slice().sort((a, b) => a.ord - b.ord).forEach(r => { const ph = out[r.person] && photoObj(r); if (ph) out[r.person].photos.push(ph); });
@@ -633,14 +636,14 @@ async function loadData(first) {
 }
 
 /* ---------- збереження: зміни шукаємо порівнянням «до» і «після» ---------- */
-const rowOf = p => ({ id: p.id, given: p.given, surname: p.surname, sex: p.sex, born: p.born, bplace: p.bplace, died: p.died, dplace: p.dplace,
+const rowOf = p => ({ id: p.id, given: p.given, surname: p.surname, married: p.married || '', sex: p.sex, born: p.born, bplace: p.bplace, died: p.died, dplace: p.dplace,
   note: p.note, priv: !!p.priv, father: p.father || '', mother: p.mother || '', mainPhoto: ((p.photos || [])[p.main] || {}).id || '' });
 function marriagesOf(obj) {
   const m = {};
   Object.values(obj).forEach(p => (p.spouses || []).forEach(s => {
     if (!obj[s]) return;
     const [a, b] = p.id < s ? [p.id, s] : [s, p.id], v = (p.mar || {})[s] || {};
-    m[a + '|' + b] = { a, b, from: v.from || '', to: v.to || '', end: v.end || '' };
+    m[a + '|' + b] = { a, b, from: v.from || '', to: v.to || '', end: v.end || '', left: v.left || '' };
   }));
   return m;
 }
@@ -689,7 +692,9 @@ function log(text) {
     .catch(e => { fail(e); return loadData().catch(() => {}); });
   return saving;
 }
-const fullName = p => p ? (p.given + ' ' + p.surname).trim() || 'Без імені' : '';
+/* Прізвище після шлюбу — основне, дівоче в дужках: «Марія Василівна Грига (Баланюк)» */
+const surOf = p => p.married ? (p.surname && p.surname !== p.married ? `${p.married} (${p.surname})` : p.married) : p.surname;
+const fullName = p => p ? (p.given + ' ' + surOf(p)).trim() || 'Без імені' : '';
 const initials = p => ((p.given || '?')[0] + ((p.surname || '')[0] || '')).toUpperCase();
 
 /* ---------- relations ---------- */
@@ -697,17 +702,20 @@ const byBorn = (a, b) => (yr(a.born) ?? 9999) - (yr(b.born) ?? 9999);
 const kidsOf = id => Object.values(P).filter(q => q.father === id || q.mother === id).sort(byBorn);
 const spousesOf = id => ((P[id] && P[id].spouses) || []).filter(s => P[s]);
 const marOf = (a, b) => ((P[a] && P[a].mar) || {})[b] || {};
-function setMar(a, b, m) { [[a, b], [b, a]].forEach(([x, y]) => { P[x].mar = P[x].mar || {}; P[x].mar[y] = { ...m }; }); }
+function setMar(a, b, m) { const old = marOf(a, b); [[a, b], [b, a]].forEach(([x, y]) => { P[x].mar = P[x].mar || {}; P[x].mar[y] = { ...old, ...m }; }); }
 const otherParent = (k, id) => k.father === id ? k.mother : k.father;
 function spousesSorted(id) {
   const key = s => { const m = marOf(id, s); return yr(m.from) ?? yr(m.to) ?? yr(P[s].born) ?? 9999; };
   return spousesOf(id).map((s, i) => [s, key(s), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0]);
 }
 /* one spouse: husband left, wife right; several: first spouse left, the person, then later spouses to the right */
+/* Якщо в шлюбі збережено, хто ліворуч (перетягнули мишкою), — так і ставимо. */
 function arrange(id, sp) {
   if (!sp.length) return [id];
-  if (sp.length === 1) return P[id].sex === 'f' ? [sp[0], id] : [id, sp[0]];
-  return [sp[0], id, ...sp.slice(1)];
+  const leftOf = s => { const l = marOf(id, s).left; return l ? l === s : null; };
+  if (sp.length === 1) { const l = leftOf(sp[0]); return (l ?? P[id].sex === 'f') ? [sp[0], id] : [id, sp[0]]; }
+  const left = sp.filter((s, i) => leftOf(s) ?? i === 0);
+  return [...left, id, ...sp.filter(s => !left.includes(s))];
 }
 function kidGroups(id, order) {
   const ks = kidsOf(id), sp = order.filter(x => x !== id);
@@ -769,8 +777,8 @@ function layout() {
     let x = left + (w - groupsW(gs, depth)) / 2;
     gs.forEach(g => {
       const [ox, oy] = origin.get(g.other) || origin.get(null);
-      // діти з одним відомим із батьків у людини з подружжям — «пучок», який можна перетягнути на сердечко
-      if (!g.other && spousesSorted(id).length) bundles.push({ x: ox, y: oy + 14, pid: id, kids: g.kids.map(k => k.id) });
+      // «пучок» дітей: перетягнути на сердечко — діти цієї пари; на картку одного з батьків — лише його діти
+      if (g.other || spousesSorted(id).length) bundles.push({ x: ox, y: oy + 14, pid: id, other: g.other || '', kids: g.kids.map(k => k.id) });
       g.kids.forEach(k => { placeDesc(k.id, x, gen + 1, depth + 1); const pk = pos.get(k.id); if (pk) d += curve(ox, oy, pk.x + W / 2, pk.y); x += dW(k.id, depth + 1) + GX; });
       x += GG - GX;
     });
@@ -827,7 +835,7 @@ function nameLines(q) {
   const first = parts.length ? parts[0] : 'Без імені', patr = parts.slice(1).join(' ');
   const rows = [[first, 'nm', 700, 15]];
   if (patr) rows.push([patr, 'pt', 600, 13]);
-  if (q.surname) rows.push([q.surname, 'sn', 500, 12.5]);
+  if (surOf(q)) rows.push([surOf(q), 'sn', 500, 12.5]);
   const ys = rows.length === 3 ? [24, 41, 57] : rows.length === 2 ? [30, 48] : [38];
   return rows.map(([txt, cls, wt, sz], i) => { const f = fitLine(txt, wt, sz, maxW);
     return `<text class="${cls}" x="84" y="${ys[i]}"${f.fs !== sz ? ` style="font-size:${f.fs}px"` : ''}>${esc(f.t)}</text>`; }).join('');
@@ -881,8 +889,8 @@ function render() {
     return `<g class="mar${div ? ' div' : ''}" data-mar="${h.a}|${h.b}" transform="translate(${h.x},${h.y})" tabindex="0" role="button" aria-label="Шлюб: ${esc(fullName(P[h.a]))} і ${esc(fullName(P[h.b]))}">
       ${y1 ? `<text class="myr" y="-16" text-anchor="middle">${y1}</text>` : ''}<circle class="heart" r="10"/><path class="heart-in" d="${HEART}"/>${div ? '<path class="crack" d="M-.5 -3L1 -.5L-1 1.2L.5 3.2"/>' : ''}</g>`;
   }).join('');
-  const bundles = can() ? L.bundles.map(b => `<g class="bundle" data-bundle="${b.pid}|${b.kids.join(',')}" transform="translate(${b.x},${b.y})" role="img" aria-label="Перетягніть на сердечко, щоб діти стали спільними для пари">
-      <title>Перетягніть на сердечко між батьками — діти стануть спільними для пари</title><circle class="b-hit" r="16"/><circle class="b-dot" r="8"/><path class="b-ic" d="M-3.5 -1.5L0 -5L3.5 -1.5M-3.5 1.5L0 5L3.5 1.5"/></g>`).join('') : '';
+  const bundles = can() ? L.bundles.map(b => `<g class="bundle" data-bundle="${b.pid}|${b.kids.join(',')}|${b.other}" transform="translate(${b.x},${b.y})" role="img" aria-label="Перетягніть на сердечко, щоб діти стали спільними для пари">
+      <title>${b.other ? 'Перетягніть на картку одного з батьків — діти залишаться лише в нього; на інше сердечко — перейдуть до тієї пари' : 'Перетягніть на сердечко між батьками — діти стануть спільними для пари'}</title><circle class="b-hit" r="16"/><circle class="b-dot" r="8"/><path class="b-ic" d="M-3.5 -1.5L0 -5L3.5 -1.5M-3.5 1.5L0 5L3.5 1.5"/></g>`).join('') : '';
   vp.innerHTML = `<g class="edges"><path d="${L.d}"/><path class="couple" d="${L.dc}"/></g>${hearts}<g>${nodes}</g>${bundles}<path class="b-ghost" id="bGhost" d=""/>`;
 }
 
@@ -923,16 +931,64 @@ function zoomAt(cx, cy, k) {
 }
 svg.addEventListener('wheel', e => { e.preventDefault(); cancelAnimationFrame(anim); zoomAt(e.clientX, e.clientY, V.k * Math.exp(-e.deltaY * .0015)); }, { passive: false });
 const pts = new Map(); let pan = null, pinch = null, moved = false, downNode = null, downMar = null, lastTap = { id: null, t: 0 };
+/* Перетягування картки мишкою: на іншу сторону від чоловіка/дружини — поміняти місцями;
+   на сердечко пари — зробити людину дитиною цієї пари (з підтвердженням). */
+let cdrag = null;
+function startCard(g, p0) {
+  const id = g.dataset.id, pos = L.pos.get(id);
+  g.parentNode.appendChild(g); g.classList.add('dragging');
+  cdrag = { id, g, sx: p0.x, sy: p0.y, x: pos.x, y: pos.y, over: null };
+}
+function cardTarget(e, c) {
+  const m = marAt(e);
+  if (m) return m.dataset.mar.split('|').includes(c.id) ? null : m;
+  const n = nodeAt(e); return n && n.dataset.id !== c.id && spousesOf(c.id).includes(n.dataset.id) ? n : null;
+}
+function moveCard(e) {
+  const c = cdrag; c.g.setAttribute('transform', `translate(${c.x + (e.clientX - c.sx) / V.k},${c.y + (e.clientY - c.sy) / V.k})`);
+  const t = cardTarget(e, c);
+  if (c.over !== t) { if (c.over) c.over.classList.remove('drop'); if (t) t.classList.add('drop'); c.over = t; }
+}
+async function dropCard(e, c) {
+  if (c.over) c.over.classList.remove('drop');
+  const t = e.type === 'pointercancel' ? null : cardTarget(e, c);
+  if (!t) { render(); if (e.type !== 'pointercancel') toast('Картку можна покласти на іншу сторону від чоловіка чи дружини або на сердечко батьків'); return; }
+  const me = P[c.id];
+  if (t.classList.contains('node')) {
+    const other = t.dataset.id, [wx] = worldOf(e), cx = L.pos.get(other).x + W / 2;
+    snap(); setMar(c.id, other, { left: wx < cx ? c.id : other });
+    log(`Переставлено: ${fullName(me)} ${wx < cx ? 'ліворуч' : 'праворуч'} від ${fullName(P[other])}`); render(); return;
+  }
+  const [a, b] = t.dataset.mar.split('|'), pa = P[a], pb = P[b];
+  const [fa, mo] = pa.sex === 'f' && pb.sex !== 'f' ? [b, a] : [a, b];
+  const had = [me.father, me.mother].filter(x => P[x] && x !== fa && x !== mo);
+  render();
+  const desc = new Set(), st = [c.id];   // свого нащадка батьком не зробиш
+  while (st.length) { const x = st.pop(); kidsOf(x).forEach(k => { if (!desc.has(k.id)) { desc.add(k.id); st.push(k.id); } }); }
+  if (desc.has(fa) || desc.has(mo)) { toast('Не можна: це нащадки цієї людини'); return; }
+  const ok = await confirmBox({ title: 'Зробити дитиною цієї пари?', ok: 'Так',
+    text: `${fullName(me)} стане дитиною: ${fullName(P[fa])} і ${fullName(P[mo])}.${had.length ? ` Звʼязок із ${had.map(x => fullName(P[x])).join(' та ')} як із батьками буде замінено.` : ''} Скасувати можна в журналі змін.` });
+  if (!ok) return;
+  snap(); me.father = fa; me.mother = mo;
+  log(`Батьки: ${fullName(me)} — ${fullName(P[fa])} і ${fullName(P[mo])}`); render(); if (selected) renderPanel(); toast('Батьків змінено');
+}
 /* Перетягування «пучка» дітей на сердечко шлюбу: діти отримують другого з батьків. */
 let bdrag = null;
 const worldOf = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left - V.x) / V.k, (e.clientY - r.top - V.y) / V.k]; };
 const marAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.closest && el.closest('.mar'); };
+const nodeAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.closest && el.closest('.node'); };
+/* Куди можна кинути пучок: сердечко шлюбу цієї людини (не той самий) або картка одного з двох батьків. */
+function bundleTarget(e, b) {
+  const m = marAt(e);
+  if (m) { const ab = m.dataset.mar.split('|'); return ab.includes(b.pid) && !(b.other && ab.includes(b.other)) ? m : null; }
+  const n = b.other && nodeAt(e); return n && (n.dataset.id === b.pid || n.dataset.id === b.other) ? n : null;
+}
 svg.addEventListener('pointerdown', e => {
   const bh = e.target.closest && e.target.closest('.bundle');
   if (bh && can() && !editing) {
     e.stopImmediatePropagation(); cancelAnimationFrame(anim); svg.setPointerCapture(e.pointerId);
-    const [pid, kids] = bh.dataset.bundle.split('|'); const t = bh.getAttribute('transform').match(/[-\d.]+/g).map(Number);
-    bdrag = { id: e.pointerId, pid, kids: kids.split(','), x0: t[0], y0: t[1], moved: false, over: null };
+    const [pid, kids, other] = bh.dataset.bundle.split('|'); const t = bh.getAttribute('transform').match(/[-\d.]+/g).map(Number);
+    bdrag = { id: e.pointerId, pid, other: other || '', kids: kids.split(','), x0: t[0], y0: t[1], moved: false, over: null };
     return;
   }
 }, true);
@@ -941,7 +997,7 @@ svg.addEventListener('pointermove', e => {
   e.stopImmediatePropagation();
   const [wx, wy] = worldOf(e); bdrag.moved = true;
   $('#bGhost').setAttribute('d', `M${bdrag.x0} ${bdrag.y0}L${wx} ${wy}`);
-  const m = marAt(e), ok = m && m.dataset.mar.split('|').includes(bdrag.pid) ? m : null;
+  const ok = bundleTarget(e, bdrag);
   if (bdrag.over !== ok) { if (bdrag.over) bdrag.over.classList.remove('drop'); if (ok) ok.classList.add('drop'); bdrag.over = ok; }
 }, true);
 function endBundle(e) {
@@ -950,16 +1006,24 @@ function endBundle(e) {
   const b = bdrag; bdrag = null; $('#bGhost').setAttribute('d', '');
   if (b.over) b.over.classList.remove('drop');
   if (e.type === 'pointercancel') return;
-  const m = marAt(e);
-  if (!m) { if (!b.moved) toast('Перетягніть кружок на сердечко між батьками — діти стануть спільними для пари'); return; }
-  const [a, c] = m.dataset.mar.split('|');
-  if (a !== b.pid && c !== b.pid) { toast('Тягніть на сердечко біля цієї ж людини'); return; }
-  const other = a === b.pid ? c : a, role = P[b.pid].sex === 'f' ? 'father' : 'mother';
-  const kids = b.kids.filter(k => P[k] && !P[P[k][role]]); if (!kids.length) return;
-  snap(); kids.forEach(k => { P[k][role] = other; });
+  const t = bundleTarget(e, b);
+  if (!t) { if (!b.moved) toast(b.other ? 'Перетягніть кружок на картку одного з батьків або на інше сердечко' : 'Перетягніть кружок на сердечко між батьками — діти стануть спільними для пари'); return; }
+  const role = P[b.pid].sex === 'f' ? 'father' : 'mother';   // роль другого з батьків
+  const kids = b.kids.filter(k => P[k] && (b.other ? P[k][role] === b.other : !P[P[k][role]])); if (!kids.length) return;
   const who = kids.map(k => fullName(P[k])).join(', ');
-  log(`Спільні діти: ${fullName(P[b.pid])} і ${fullName(P[other])} — ${who}`); render(); if (selected) renderPanel();
-  toast(`Тепер ${kids.length > 1 ? 'спільні діти' : 'спільна дитина'} пари: ${who}`);
+  snap();
+  if (t.classList.contains('mar')) {
+    const [a, c] = t.dataset.mar.split('|'), other = a === b.pid ? c : a;
+    kids.forEach(k => { P[k][role] = other; });
+    log(`Спільні діти: ${fullName(P[b.pid])} і ${fullName(P[other])} — ${who}`);
+    toast(`Тепер ${kids.length > 1 ? 'спільні діти' : 'спільна дитина'} пари: ${who}`);
+  } else {
+    const keep = t.dataset.id, drop = keep === b.pid ? b.other : b.pid, dropRole = P[drop].sex === 'f' ? 'mother' : 'father';
+    kids.forEach(k => { if (P[k][dropRole] === drop) P[k][dropRole] = null; });
+    log(`Діти лише від ${fullName(P[keep])}: ${who}`);
+    toast(`Тепер ${kids.length > 1 ? 'це діти' : 'це дитина'} лише ${fullName(P[keep])}. Повернути — кружок на сердечко`);
+  }
+  render(); if (selected) renderPanel();
 }
 svg.addEventListener('pointerup', endBundle, true); svg.addEventListener('pointercancel', endBundle, true);
 svg.addEventListener('pointerdown', e => {
@@ -977,14 +1041,22 @@ svg.addEventListener('pointermove', e => {
   if (pinch && pts.size >= 2) {
     const [a, b] = [...pts.values()]; const k = clampK(pinch.k * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d);
     const wx = (pinch.cx - pinch.vx) / pinch.k, wy = (pinch.cy - pinch.vy) / pinch.k; V.k = k; V.x = pinch.cx - wx * k; V.y = pinch.cy - wy * k; apply();
+  } else if (cdrag) {
+    moveCard(e);
   } else if (pan) {
     const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
-    if (Math.abs(dx) + Math.abs(dy) > 4) { moved = true; svg.classList.add('grabbing'); }
+    if (Math.abs(dx) + Math.abs(dy) > 4) {
+      moved = true;
+      // мишкою по картці (у редактора) — тягнемо картку, а не дерево
+      if (downNode && e.pointerType === 'mouse' && can() && !editing) { startCard(downNode, pan); pan = null; moveCard(e); return; }
+      svg.classList.add('grabbing');
+    }
     if (moved) { V.x = pan.vx + dx; V.y = pan.vy + dy; apply(); }
   }
 });
 function endPtr(e) {
   pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
+  if (cdrag) { const c = cdrag; cdrag = null; if (pts.size === 0) { pan = null; downNode = null; downMar = null; } dropCard(e, c); return; }
   if (pts.size === 0) {
     svg.classList.remove('grabbing');
     if (!moved && downMar) { openMarriage(...downMar.dataset.mar.split('|')); }
@@ -1194,7 +1266,8 @@ function renderForm(p) {
     <h2>${editNew ? 'Нова людина' : 'Редагування'}</h2>
     <form class="edit" id="editForm">
       <div class="fld"><label for="f-given">Імʼя та по батькові</label><input type="text" id="f-given" value="${esc(p.given)}"></div>
-      <div class="fld"><label for="f-surname">Прізвище (для жінок зазвичай дівоче)</label><input type="text" id="f-surname" value="${esc(p.surname)}"></div>
+      <div class="two"><div class="fld"><label for="f-surname">Прізвище при народженні</label><input type="text" id="f-surname" value="${esc(p.surname)}"></div>
+        <div class="fld"><label for="f-married">Прізвище після шлюбу</label><input type="text" id="f-married" value="${esc(p.married || '')}" placeholder="якщо змінювали"></div></div>
       <fieldset class="fld"><legend>Стать</legend><div class="seg">
         <label for="f-sex-m"><input type="radio" name="sex" id="f-sex-m" value="m" ${p.sex === 'm' ? 'checked' : ''}>Чоловіча</label>
         <label for="f-sex-f"><input type="radio" name="sex" id="f-sex-f" value="f" ${p.sex === 'f' ? 'checked' : ''}>Жіноча</label></div></fieldset>
@@ -1222,9 +1295,9 @@ function renderForm(p) {
     if (!editNew) snap();
     // «Грига Вадим Андрійович» у полі імені при прізвищі «Грига» — прізвище з імені прибираємо, щоб не дублювалось на картці
     let given = val('#f-given').replace(/\s+/g, ' ');
-    const sur = val('#f-surname'), w = given.split(' ');
-    if (sur && w.length > 1 && w[0].toLowerCase() === sur.toLowerCase()) given = w.slice(1).join(' ');
-    Object.assign(p, { given, surname: sur, sex: $('#f-sex-f').checked ? 'f' : 'm',
+    const sur = val('#f-surname'), mar = val('#f-married'), w = given.split(' ');
+    if (w.length > 1 && [sur, mar].some(x => x && w[0].toLowerCase() === x.toLowerCase())) given = w.slice(1).join(' ');
+    Object.assign(p, { given, surname: sur, married: mar, sex: $('#f-sex-f').checked ? 'f' : 'm',
       born: val('#f-born'), bplace: val('#f-bplace'), died: val('#f-died'), dplace: val('#f-dplace'), note: $('#f-note').value.trim(), priv: $('#f-priv').checked });
     if (editNew && editKind === 'spouse' && P[editBase]) {
       setMar(editBase, p.id, { from: val('#nm-from'), to: val('#nm-to'), end: $('#nm-end').value });
@@ -2051,7 +2124,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204082923';
+const BUILD = '20261204083335';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
