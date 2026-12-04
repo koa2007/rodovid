@@ -164,6 +164,10 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 
 /* tree */
 .edges path{fill:none;stroke:var(--line);stroke-width:2;stroke-linecap:round}
+.edges .ln-hit{stroke:transparent;stroke-width:16}
+.edges .ln-end{fill:var(--card);stroke:var(--accent);stroke-width:2;opacity:0;cursor:grab;transition:opacity .12s}
+.edges .lnk:hover .ln{stroke:var(--accent)}
+.edges .lnk:hover .ln-end,.edges .ln-end:focus{opacity:1}
 .couple{stroke:var(--line);stroke-width:2}
 .heart{fill:var(--card);stroke:var(--line);stroke-width:1.5}
 .heart-in{fill:var(--f1)}
@@ -861,7 +865,7 @@ function siblingsOf(id) {
 function curve(x1, y1, x2, y2) { const k = (y2 - y1) * .55; return `M${x1} ${y1}C${x1} ${y1 + k} ${x2} ${y2 - k} ${x2} ${y2}`; }
 /* Лінії між картками за їхніми остаточними місцями: подружжя, батьки → діти, «пучки» дітей. */
 function geometry(pos) {
-  let d = ''; const hearts = [], bundles = [], cpl = new Map();
+  let d = ''; const hearts = [], bundles = [], cpl = new Map(), links = [];
   const key = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
   const ids = [...pos.keys()];
   ids.forEach(a => spousesOf(a).forEach(b => {
@@ -891,6 +895,7 @@ function geometry(pos) {
     if (fa && mo && cpl.has(key(fa, mo))) { o = cpl.get(key(fa, mo)); gk = key(fa, mo); }
     else { const pid = fa && mo ? (Math.abs(pos.get(fa).x - K.x) <= Math.abs(pos.get(mo).x - K.x) ? fa : mo) : (fa || mo), pp = pos.get(pid); o = [pp.x + W / 2, pp.y + H]; gk = pid; }
     d += curve(o[0], o[1], K.x + W / 2, K.y);
+    links.push({ k, fa: q.father && pos.has(q.father) ? q.father : '', mo: q.mother && pos.has(q.mother) ? q.mother : '', o, t: [K.x + W / 2, K.y], path: curve(o[0], o[1], K.x + W / 2, K.y) });
     if (!groups.has(gk)) groups.set(gk, { o, kids: [], pair: gk.includes('|') ? gk.split('|') : null, pid: gk.includes('|') ? null : gk });
     groups.get(gk).kids.push(k);
   });
@@ -904,7 +909,7 @@ function geometry(pos) {
   });
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   pos.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x + W); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y + H); });
-  return { d, dc: '', hearts, bundles, minX, maxX, minY, maxY };
+  return { d, dc: '', hearts, bundles, links, minX, maxX, minY, maxY };
 }
 function layout() {
   const pos = new Map(); let d = '', dc = ''; const hearts = [], bundles = [];
@@ -1181,7 +1186,14 @@ function render() {
      По лінії можна клікнути (дані шлюбу) і на неї кидати пучок дітей чи картку — тому широка невидима зона й кружок під час наведення. */
   const hearts = heartsHtml(L);
   const bundles = bundlesHtml(L);
-  vp.innerHTML = `<g class="edges"><path id="gEdges" d="${L.d}"/></g><g id="gHearts">${hearts}</g><g>${nodes}</g><g id="gBundles">${bundles}</g><path class="b-ghost" id="bGhost" d=""/>`;
+  vp.innerHTML = `<g class="edges" id="gEdges">${linksHtml(L)}</g><g id="gHearts">${hearts}</g><g>${nodes}</g><g id="gBundles">${bundles}</g><path class="b-ghost" id="bGhost" d=""/>`;
+}
+/* Лінії «батьки → дитина». У редактора на кінцях — кружки: верхній перечепити до іншого з батьків, нижній — до іншої дитини. */
+function linksHtml(L) {
+  const ed = can();
+  return L.links.map(l => `<g class="lnk" data-k="${l.k}" data-fa="${l.fa}" data-mo="${l.mo}"><path class="ln" d="${l.path}"/>${ed ? `<path class="ln-hit" d="${l.path}"/>
+    <circle class="ln-end" data-end="top" cx="${l.o[0]}" cy="${l.o[1] + 8}" r="6"><title>Перетягніть на іншу людину — вона стане батьком чи матірʼю. На вільне місце — відʼєднати</title></circle>
+    <circle class="ln-end" data-end="bot" cx="${l.t[0]}" cy="${l.t[1] - 2}" r="6"><title>Перетягніть на іншу людину — вона стане дитиною цих батьків. На вільне місце — відʼєднати</title></circle>` : ''}</g>`).join('');
 }
 function heartsHtml(L) {
   return L.hearts.map(h => {
@@ -1198,7 +1210,7 @@ function bundlesHtml(L) {
 /* Під час перетягування картки — лінії тягнуться за нею. */
 function redrawLines() {
   Object.assign(L, geometry(L.pos));
-  $('#gEdges').setAttribute('d', L.d); $('#gHearts').innerHTML = heartsHtml(L); $('#gBundles').innerHTML = bundlesHtml(L);
+  $('#gEdges').innerHTML = linksHtml(L); $('#gHearts').innerHTML = heartsHtml(L); $('#gBundles').innerHTML = bundlesHtml(L);
 }
 
 /* ---------- viewport: pan / zoom ---------- */
@@ -1268,6 +1280,9 @@ async function dropCard(e, c) {
   if (!t) {
     // кинули на вільне місце — картка лишається тут; запамʼятовуємо зсув від автоматичного місця (для цього виду)
     if (e.type !== 'pointercancel') {
+      // поверх іншої картки не кладемо — вона б сховалась (і лінії до неї вели б «в нікуди»)
+      const hit = [...L.pos].some(([id, q]) => id !== c.id && Math.abs(q.x - c.nx) < W - 8 && Math.abs(q.y - c.ny) < H - 8);
+      if (hit) { toast('Тут уже є картка — покладіть на вільне місце'); render(); return; }
       const a = L.auto.get(c.id), dx = Math.round(c.nx - a.x), dy = Math.round(c.ny - a.y), v = LAYOUT[focus] = LAYOUT[focus] || {};
       if (Math.abs(dx) < 2 && Math.abs(dy) < 2) delete v[c.id]; else v[c.id] = [dx, dy];
       if (!Object.keys(v).length) delete LAYOUT[focus];
@@ -1302,6 +1317,81 @@ async function dropCard(e, c) {
   snap(); me.father = fa; me.mother = mo;
   log(`Батьки: ${fullName(me)} — ${fullName(P[fa])} і ${fullName(P[mo])}`); render(); if (selected) renderPanel(); toast('Батьків змінено');
 }
+/* Перетягування кінця лінії «батьки → дитина»: перечепити або відʼєднати (з підтвердженням). */
+let ldrag = null;
+svg.addEventListener('pointerdown', e => {
+  const h = e.target.closest && e.target.closest('.ln-end');
+  if (!h || !can() || editing) return;
+  e.stopImmediatePropagation(); cancelAnimationFrame(anim); svg.setPointerCapture(e.pointerId);
+  const g = h.closest('.lnk'), top = h.dataset.end === 'top';
+  const fixed = top ? [+g.querySelector('.ln-end[data-end=bot]').getAttribute('cx'), +g.querySelector('.ln-end[data-end=bot]').getAttribute('cy')]
+    : [+g.querySelector('.ln-end[data-end=top]').getAttribute('cx'), +g.querySelector('.ln-end[data-end=top]').getAttribute('cy')];
+  ldrag = { id: e.pointerId, top, k: g.dataset.k, fa: g.dataset.fa, mo: g.dataset.mo, fixed, over: null, moved: false };
+  g.classList.add('dragging-ln');
+}, true);
+const lnTarget = e => { const n = nodeAt(e); return n && n.dataset.id !== ldrag.k && !(ldrag.top && (n.dataset.id === ldrag.fa || n.dataset.id === ldrag.mo)) ? n : null; };
+svg.addEventListener('pointermove', e => {
+  if (!ldrag || e.pointerId !== ldrag.id) return;
+  e.stopImmediatePropagation(); ldrag.moved = true;
+  const [wx, wy] = worldOf(e);
+  $('#bGhost').setAttribute('d', `M${ldrag.fixed[0]} ${ldrag.fixed[1]}L${wx} ${wy}`);
+  const t = lnTarget(e);
+  if (ldrag.over !== t) { if (ldrag.over) ldrag.over.classList.remove('drop'); if (t) t.classList.add('drop'); ldrag.over = t; }
+}, true);
+const descOf = id => { const out = new Set(), st = [id]; while (st.length) { const x = st.pop(); kidsOf(x).forEach(k => { if (!out.has(k.id)) { out.add(k.id); st.push(k.id); } }); } return out; };
+async function endLink(e) {
+  if (!ldrag || e.pointerId !== ldrag.id) return;
+  e.stopImmediatePropagation();
+  const l = ldrag; ldrag = null; $('#bGhost').setAttribute('d', '');
+  if (l.over) l.over.classList.remove('drop');
+  render();
+  if (e.type === 'pointercancel' || !l.moved) return;
+  const t = l.over;   // картка, на яку кинули (підсвічена під час перетягування)
+  const kid = P[l.k], par = [l.fa, l.mo].filter(Boolean), parTxt = par.map(x => fullName(P[x])).join(' і ');
+  if (l.top) {
+    if (t) {
+      // новий батько/мати для дитини
+      const np = P[t.dataset.id], role = np.sex === 'f' ? 'mother' : 'father', old = P[kid[role]];
+      if (descOf(kid.id).has(np.id)) { toast('Не можна: це нащадок цієї людини'); return; }
+      const ok = await confirmBox({ title: 'Змінити батьків?', ok: 'Змінити',
+        text: `${fullName(np)} стане ${np.sex === 'f' ? 'матірʼю' : 'батьком'} для ${fullName(kid)}${old ? ` замість ${fullName(old)}` : ''}. Скасувати можна стрілкою «Скасувати».` });
+      if (!ok) return;
+      snap(); kid[role] = np.id; log(`Батьки: ${fullName(kid)} — ${fullName(np)}${old ? ` замість ${fullName(old)}` : ''}`);
+    } else {
+      // відʼєднати від батьків
+      let drop = par;
+      if (par.length === 2) {
+        const v = await choiceBox(`Від кого відʼєднати ${fullName(kid)}?`, [{ v: l.fa, t: `Від ${fullName(P[l.fa])}` }, { v: l.mo, t: `Від ${fullName(P[l.mo])}` }, { v: '*', t: 'Від обох' }]);
+        if (v === null) return; drop = v === '*' ? par : [v];
+      } else {
+        const ok = await confirmBox({ title: 'Відʼєднати?', ok: 'Відʼєднати', danger: true, text: `${fullName(kid)} більше не буде дитиною ${parTxt}. Скасувати можна стрілкою «Скасувати».` });
+        if (!ok) return;
+      }
+      snap(); drop.forEach(x => { if (kid.father === x) kid.father = null; if (kid.mother === x) kid.mother = null; });
+      log(`Відʼєднано: ${fullName(kid)} від ${drop.map(x => fullName(P[x])).join(' і ')}`);
+    }
+  } else {
+    if (t) {
+      // інша людина стає дитиною цих батьків, а ця — відʼєднується від них
+      const nk = P[t.dataset.id];
+      if (par.some(x => descOf(nk.id).has(x) || x === nk.id)) { toast('Не можна: це предок цієї людини'); return; }
+      const ok = await confirmBox({ title: 'Перечепити дитину?', ok: 'Перечепити',
+        text: `Дитиною ${parTxt} стане ${fullName(nk)} замість ${fullName(kid)}. Скасувати можна стрілкою «Скасувати».` });
+      if (!ok) return;
+      snap();
+      if (l.fa) { nk.father = l.fa; if (kid.father === l.fa) kid.father = null; }
+      if (l.mo) { nk.mother = l.mo; if (kid.mother === l.mo) kid.mother = null; }
+      log(`Батьки: ${fullName(nk)} — ${parTxt} (замість ${fullName(kid)})`);
+    } else {
+      const ok = await confirmBox({ title: 'Відʼєднати?', ok: 'Відʼєднати', danger: true, text: `${fullName(kid)} більше не буде дитиною ${parTxt}. Скасувати можна стрілкою «Скасувати».` });
+      if (!ok) return;
+      snap(); par.forEach(x => { if (kid.father === x) kid.father = null; if (kid.mother === x) kid.mother = null; });
+      log(`Відʼєднано: ${fullName(kid)} від ${parTxt}`);
+    }
+  }
+  render(); if (selected) renderPanel(); toast('Звʼязок змінено');
+}
+svg.addEventListener('pointerup', endLink, true); svg.addEventListener('pointercancel', endLink, true);
 /* Перетягування «пучка» дітей на сердечко шлюбу: діти отримують другого з батьків. */
 let bdrag = null;
 const worldOf = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left - V.x) / V.k, (e.clientY - r.top - V.y) / V.k]; };
@@ -2608,7 +2698,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204112557';
+const BUILD = '20261204113249';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
