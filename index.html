@@ -346,8 +346,11 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .ta-hand path{fill:var(--ink)}
 .ta-undo rect{fill:var(--card);stroke:var(--line)}.ta-undo path{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .ta-chk{fill:var(--chk)}
-.me-chip{display:inline-flex;align-items:center;gap:6px;padding:0 12px;height:36px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:calc(13px*var(--fs))}
-.me-chip .i{width:16px;height:16px}
+.me-chip,.me-link{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:0 12px;height:30px;border-radius:15px;font-weight:700;font-size:calc(12.5px*var(--fs))}
+.me-chip{background:var(--accent-soft);color:var(--accent)}
+.me-link{border:1px dashed var(--line);background:none;color:var(--muted);cursor:pointer}
+.me-link:hover,.me-link:focus-visible{border-color:var(--accent);color:var(--accent)}
+.me-chip .i,.me-link .i{width:15px;height:15px}
 #slSel{width:100%;height:42px;border:1px solid var(--line);border-radius:12px;padding:0 10px;background:var(--card);color:var(--ink);font:inherit}
 .m-count{margin-left:auto;color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
 .lbl-sm{font-size:calc(12.5px*var(--fs));font-weight:600;color:var(--muted)}
@@ -1590,6 +1593,7 @@ function endBundle(e) {
 svg.addEventListener('pointerup', endBundle, true); svg.addEventListener('pointercancel', endBundle, true);
 svg.addEventListener('pointerdown', e => {
   cancelAnimationFrame(anim);
+  if (!$('#menu').hidden) menuOpen(false);   // натиснули на дерево — меню закривається (клік по картці до документа не доходить)
   svg.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pts.size === 1) { pan = { x: e.clientX, y: e.clientY, vx: V.x, vy: V.y, shift: e.shiftKey }; moved = false; downNode = e.target.closest('.node'); downMar = e.target.closest('.mar'); }
   else if (pts.size === 2) {
@@ -1800,11 +1804,11 @@ function renderPanel() {
       <h2 class="p-name">${esc(p.given || 'Без імені')}</h2>
       <div class="p-sur">${esc(surOf(p))}</div>
       <div class="facts">${facts}</div>
+      ${!preview && me ? (p.id === selfId ? `<span class="me-chip">${ic('me')}Це ви</span>` : `<button class="me-link" type="button" data-act="self" title="Кнопка «До мене» внизу будуватиме дерево від цієї людини">${ic('me')}Це я</button>`) : ''}
     </div>
     <div class="p-body">
       <div class="actions">
         ${p.id !== focus ? `<button class="btn primary" type="button" data-act="focus">${ic('tree')}Дерево навколо</button>` : ''}
-        ${!preview && me ? (p.id === selfId ? `<span class="me-chip">${ic('me')}Це ви</span>` : `<button class="btn" type="button" data-act="self" title="Позначити, що це ви — кнопка «До мене» будуватиме дерево від цієї людини">${ic('me')}Це я</button>`) : ''}
         ${ed ? `<button class="btn icon-only" type="button" data-act="edit" title="Редагувати" aria-label="Редагувати">${ic('edit')}</button><button class="btn danger icon-only" type="button" data-act="del" title="Видалити людину" aria-label="Видалити людину">${ic('trash')}</button>` : ''}
       </div>
       ${p.check && can() ? `<div class="chk-note"><span class="chk-dot" aria-hidden="true"></span><div><b>Потрібно перевірити</b>${p.checkNote ? `<span>${esc(p.checkNote)}</span>` : ''}</div></div>` : ''}
@@ -2926,7 +2930,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204131056';
+const BUILD = '20261204131227';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
