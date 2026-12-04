@@ -1032,12 +1032,14 @@ function layout() {
   const auto = new Map([...pos].map(([id, p]) => [id, { x: p.x, y: p.y }]));
   const offs = LAYOUT[focus] || {};
   pos.forEach((p, id) => { const o = offs[id]; if (o) { p.x += o[0]; p.y += o[1]; } });
-  // страховка: якщо переставлена вручну картка лягла на іншу — та, яку не чіпали, відходить праворуч на вільне місце
+  // страховка від накладання карток (напр., дві переставлені вручну лягли в одне місце)
   const over = (a, b) => Math.abs(a.x - b.x) < W - 8 && Math.abs(a.y - b.y) < H - 8;
-  pos.forEach((p, id) => {
-    if (offs[id]) return;
-    if (![...pos].some(([j, q]) => j !== id && offs[j] && over(p, q))) return;
-    for (let i = 0; i < 40 && [...pos].some(([j, q]) => j !== id && over(p, q)); i++) p.x += W + SG;
+  // спершу «осідають» переставлені вручну, потім решта; кожна наступна, що лягла на вже осілу, зсувається праворуч
+  const settled = [], order = [...pos.keys()].sort((a, b) => (offs[b] ? 1 : 0) - (offs[a] ? 1 : 0));
+  order.forEach(id => {
+    const p = pos.get(id);
+    for (let i = 0; i < 60 && settled.some(q => over(p, q)); i++) p.x += W + SG;
+    settled.push(p);
   });
   return Object.assign({ pos, auto }, geometry(pos));
 }
@@ -2705,7 +2707,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204113447';
+const BUILD = '20261204113557';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
