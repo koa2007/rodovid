@@ -346,6 +346,9 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .ta-hand path{fill:var(--ink)}
 .ta-undo rect{fill:var(--card);stroke:var(--line)}.ta-undo path{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .ta-chk{fill:var(--chk)}
+.me-chip{display:inline-flex;align-items:center;gap:6px;padding:0 12px;height:36px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:calc(13px*var(--fs))}
+.me-chip .i{width:16px;height:16px}
+#slSel{width:100%;height:42px;border:1px solid var(--line);border-radius:12px;padding:0 10px;background:var(--card);color:var(--ink);font:inherit}
 .m-count{margin-left:auto;color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
 .lbl-sm{font-size:calc(12.5px*var(--fs));font-weight:600;color:var(--muted)}
 .addrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -563,6 +566,7 @@ fieldset.fld{border:0;padding:0;margin:0}
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/></symbol>
   <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></symbol>
+  <symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
@@ -617,11 +621,11 @@ fieldset.fld{border:0;padding:0;margin:0}
             <button type="button" role="menuitem" class="m-item" data-m="btnDates"><svg class="i"><use href="#i-cal"/></svg>Дати<span class="dbadge" id="datesBadge2" hidden></span></button>
             <div class="m-sep"></div>
           </div>
-          <button type="button" role="menuitem" class="m-item" id="btnTour"><svg class="i"><use href="#i-help"/></svg>Як користуватись</button>
           <button type="button" role="menuitem" class="m-item" id="btnChecks"><span class="chk-dot" aria-hidden="true"></span>Потребують перевірки<span class="m-count" id="checksCount"></span></button>
           <button type="button" role="menuitem" class="m-item" id="btnJournal"><svg class="i"><use href="#i-clock"/></svg>Журнал змін</button>
           <button type="button" role="menuitem" class="m-item" id="btnAccess"><svg class="i"><use href="#i-key"/></svg>Доступи для родичів</button>
           <button type="button" role="menuitem" class="m-item" id="btnBackup"><svg class="i"><use href="#i-download"/></svg>Резервна копія</button>
+          <button type="button" role="menuitem" class="m-item" id="btnTour"><svg class="i"><use href="#i-help"/></svg>Як користуватись</button>
           <div class="m-sep" id="logoutSep" hidden></div>
           <button type="button" role="menuitem" class="m-item" id="btnLogout" hidden><svg class="i"><use href="#i-x"/></svg>Вийти з облікового запису</button>
         </div>
@@ -649,6 +653,7 @@ fieldset.fld{border:0;padding:0;margin:0}
     <span class="sep"></span>
     <button type="button" id="zAll"><svg class="i"><use href="#i-fit"/></svg><span class="lbl">Усе дерево</span></button>
     <button type="button" id="zBack" hidden aria-label="Назад — попередній вид дерева"><svg class="i"><use href="#i-back"/></svg><span class="lbl">Назад</span></button>
+    <button type="button" id="zMe" title="Побудувати дерево від вас"><svg class="i"><use href="#i-me"/></svg><span class="lbl">До мене</span></button>
     <button type="button" id="zFocus"><svg class="i"><use href="#i-target"/></svg><span class="lbl">До центру</span></button>
     <button type="button" id="zReset" title="Повернути автоматичне розташування карток у цьому виді" aria-label="Розташувати автоматично" hidden><svg class="i"><use href="#i-magic"/></svg><span class="lbl">Автоматично</span></button>
     <span class="sep zb-opt"></span>
@@ -1325,22 +1330,38 @@ const pts = new Map(); let pan = null, pinch = null, moved = false, downNode = n
 /* Перетягування картки мишкою: на іншу сторону від чоловіка/дружини — поміняти місцями;
    на сердечко пари — зробити людину дитиною цієї пари (з підтвердженням). */
 let cdrag = null;
-function startCard(g, p0) {
+/* Родина для перенесення з Shift: сама людина, її подружжя, усі нащадки та їхнє подружжя (лише ті, хто на дереві). */
+function familyOf(id) {
+  const out = new Set([id]), st = [id];
+  while (st.length) {
+    const x = st.pop();
+    spousesOf(x).forEach(s => out.add(s));
+    kidsOf(x).forEach(k => { if (!out.has(k.id)) { out.add(k.id); st.push(k.id); } });
+  }
+  [...out].forEach(x => spousesOf(x).forEach(s => out.add(s)));
+  return [...out].filter(x => L.pos.has(x));
+}
+function startCard(g, p0, whole) {
   const id = g.dataset.id, pos = L.pos.get(id);
-  g.parentNode.appendChild(g); g.classList.add('dragging');
-  cdrag = { id, g, sx: p0.x, sy: p0.y, x: pos.x, y: pos.y, over: null, nx: pos.x, ny: pos.y };
+  const ids = whole ? familyOf(id) : [id];
+  const els = ids.map(x => x === id ? g : vp.querySelector(`.node[data-id="${x}"]`)).filter(Boolean);
+  els.forEach(el => { el.parentNode.appendChild(el); el.classList.add('dragging'); });
+  const base = new Map(ids.map(x => [x, { x: L.pos.get(x).x, y: L.pos.get(x).y }]));
+  cdrag = { id, g, els, ids, base, whole: ids.length > 1, sx: p0.x, sy: p0.y, x: pos.x, y: pos.y, over: null, nx: pos.x, ny: pos.y };
+  if (cdrag.whole) toast(`Переносимо всю родину: ${ids.length} ${ids.length < 5 ? 'картки' : 'карток'}`);
 }
 function cardTarget(e, c) {
-  if (!can()) return null;   // хто лише дивиться — може тільки переставляти картки у своєму дереві
+  if (!can() || c.whole) return null;   // хто лише дивиться — може тільки переставляти картки; родину з Shift лише переносимо
   const m = marAt(e);
   if (m) return m.dataset.mar.split('|').includes(c.id) ? null : m;
   const n = nodeAt(e); if (!n || n.dataset.id === c.id) return null;
   return spousesOf(c.id).includes(n.dataset.id) || siblingsOf(c.id).some(q => q.id === n.dataset.id) ? n : null;
 }
 function moveCard(e) {
-  const c = cdrag; c.nx = c.x + (e.clientX - c.sx) / V.k; c.ny = c.y + (e.clientY - c.sy) / V.k;
-  c.g.setAttribute('transform', `translate(${c.nx},${c.ny})`);
-  const p = L.pos.get(c.id); p.x = c.nx; p.y = c.ny; redrawLines();
+  const c = cdrag, dx = (e.clientX - c.sx) / V.k, dy = (e.clientY - c.sy) / V.k; c.nx = c.x + dx; c.ny = c.y + dy;
+  c.ids.forEach((x, i) => { const b = c.base.get(x), p = L.pos.get(x); p.x = b.x + dx; p.y = b.y + dy;
+    const el = c.els.find(n => n.dataset.id === x); if (el) el.setAttribute('transform', `translate(${p.x},${p.y})`); });
+  redrawLines();
   const t = cardTarget(e, c);
   if (c.over !== t) { if (c.over) c.over.classList.remove('drop'); if (t) t.classList.add('drop'); c.over = t; }
 }
@@ -1351,10 +1372,13 @@ async function dropCard(e, c) {
     // кинули на вільне місце — картка лишається тут; запамʼятовуємо зсув від автоматичного місця (для цього виду)
     if (e.type !== 'pointercancel') {
       // поверх іншої картки не кладемо — вона б сховалась (і лінії до неї вели б «в нікуди»)
-      const hit = [...L.pos].some(([id, q]) => id !== c.id && Math.abs(q.x - c.nx) < W - 8 && Math.abs(q.y - c.ny) < H - 8);
-      if (hit) { toast('Тут уже є картка — покладіть на вільне місце'); render(); return; }
-      const a = L.auto.get(c.id), dx = Math.round(c.nx - a.x), dy = Math.round(c.ny - a.y), v = LAYOUT[focus] = LAYOUT[focus] || {};
-      if (Math.abs(dx) < 2 && Math.abs(dy) < 2) delete v[c.id]; else v[c.id] = [dx, dy];
+      const mine = new Set(c.ids);
+      const hit = c.ids.some(x => { const m = L.pos.get(x); return [...L.pos].some(([id, q]) => !mine.has(id) && Math.abs(q.x - m.x) < W - 8 && Math.abs(q.y - m.y) < H - 8); });
+      if (hit) { toast(c.whole ? 'Родина наїжджає на інші картки — покладіть на вільне місце' : 'Тут уже є картка — покладіть на вільне місце'); render(); return; }
+      const v = LAYOUT[focus] = LAYOUT[focus] || {};
+      c.ids.forEach(x => { const a = L.auto.get(x), m = L.pos.get(x); if (!a) return;
+        const dx = Math.round(m.x - a.x), dy = Math.round(m.y - a.y);
+        if (Math.abs(dx) < 2 && Math.abs(dy) < 2) delete v[x]; else v[x] = [dx, dy]; });
       if (!Object.keys(v).length) delete LAYOUT[focus];
       saveLayout();
     }
@@ -1586,7 +1610,7 @@ svg.addEventListener('pointermove', e => {
     if (Math.abs(dx) + Math.abs(dy) > 4) {
       moved = true;
       // мишкою по картці (у редактора) — тягнемо картку, а не дерево
-      if (downNode && e.pointerType === 'mouse' && me && !editing) { startCard(downNode, pan); pan = null; moveCard(e); return; }
+      if (downNode && e.pointerType === 'mouse' && me && !editing) { startCard(downNode, pan, e.shiftKey); pan = null; moveCard(e); return; }
       svg.classList.add('grabbing');
     }
     if (moved) { V.x = pan.vx + dx; V.y = pan.vy + dy; apply(); }
@@ -1617,6 +1641,7 @@ $('#zOut').onclick = () => zoomCenter(1 / 1.25);
 $('#zAll').onclick = fitAll;
 $('#zReset').onclick = resetLayout;
 $('#zBack').onclick = goBack;
+$('#zMe').onclick = goMe;
 $('#zFocus').onclick = () => L && centerOn(selected && L.pos.has(selected) ? selected : focus, .85);
 /* text size: remembered per viewer */
 const FS = [.85, 1, 1.2, 1.4, 1.65], FS_BASE = 1.1;
@@ -1675,7 +1700,7 @@ let prefsT = null;
 function savePrefs() {
   if (!me || preview) return;
   clearTimeout(prefsT);
-  prefsT = setTimeout(() => { api('prefsSave', { prefs: { rel: relOn, follow, cousins: cousinsOn, fs: fsI, tour: tourDone } }).catch(() => {}); }, 800);
+  prefsT = setTimeout(() => { api('prefsSave', { prefs: { rel: relOn, follow, cousins: cousinsOn, fs: fsI, tour: tourDone, self: selfId || undefined } }).catch(() => {}); }, 800);
 }
 function applyServerPrefs(p) {
   if (typeof p.rel === 'boolean') { relOn = p.rel; store.set('rodovid-rel', relOn ? '1' : '0'); syncRel(); }
@@ -1683,6 +1708,32 @@ function applyServerPrefs(p) {
 
   if (Number.isInteger(p.fs) && p.fs >= 0 && p.fs < FS.length) { fsI = p.fs; applyFs(false); }
   if (p.tour === true) tourDone = true;
+  if (typeof p.self === 'string') selfId = p.self;
+}
+/* «Це я» і «До мене»: кожен позначає себе на дереві (за людиною, на всіх пристроях), кнопка внизу будує дерево від нього. */
+let selfId = '';
+const myId = () => (P[selfId] && selfId) || (me && P[me.start] && me.start) || '';
+function goMe() {
+  const id = myId();
+  if (!id) return pickSelf();
+  if (id === focus) { centerOn(id, .85); return; }
+  setFocus(id);
+}
+function setSelf(id) {
+  selfId = id; savePrefs();
+  if (selected) renderPanel();
+  toast(`Запамʼятали: ви — ${fullName(P[id])}. Кнопка «До мене» внизу будує дерево від вас`);
+}
+function pickSelf() {
+  const ppl = Object.values(P).sort((a, b) => fullName(a).localeCompare(fullName(b), 'uk'));
+  const ov = openModal(`<div class="modal small" role="dialog" aria-modal="true" aria-labelledby="slT"><header><h2 id="slT">Хто ви на дереві?</h2></header>
+    <div class="body"><p class="hint">Кнопка «До мене» будуватиме дерево від цієї людини. Змінити можна в її картці кнопкою «Це я».</p>
+      <select id="slSel" aria-label="Людина">${ppl.map(p => `<option value="${p.id}" ${p.id === (selected || focus) ? 'selected' : ''}>${esc(fullName(p))}</option>`).join('')}</select></div>
+    <footer><button class="btn" type="button" id="slNo">Не зараз</button><button class="btn primary" type="button" id="slOk">Це я</button></footer></div>`);
+  $('#slNo').onclick = () => closeModal();
+  $('#slOk').onclick = () => { const id = $('#slSel').value; closeModal(); if (!P[id]) return; setSelf(id); setFocus(id); };
+  ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeModal(); } });
+  $('#slSel').focus();
 }
 /* Двоюрідні брати й сестри на дереві — за перемикачем (дерево стає ширшим). */
 let cousinsOn = true;   // двоюрідні видно завжди (усі родичі на дереві); перемикач прибрано   // за замовчуванням увімкнено: інакше доданий двоюрідний «зникає» з очей
@@ -1753,6 +1804,7 @@ function renderPanel() {
     <div class="p-body">
       <div class="actions">
         ${p.id !== focus ? `<button class="btn primary" type="button" data-act="focus">${ic('tree')}Дерево навколо</button>` : ''}
+        ${!preview && me ? (p.id === selfId ? `<span class="me-chip">${ic('me')}Це ви</span>` : `<button class="btn" type="button" data-act="self" title="Позначити, що це ви — кнопка «До мене» будуватиме дерево від цієї людини">${ic('me')}Це я</button>`) : ''}
         ${ed ? `<button class="btn icon-only" type="button" data-act="edit" title="Редагувати" aria-label="Редагувати">${ic('edit')}</button><button class="btn danger icon-only" type="button" data-act="del" title="Видалити людину" aria-label="Видалити людину">${ic('trash')}</button>` : ''}
       </div>
       ${p.check && can() ? `<div class="chk-note"><span class="chk-dot" aria-hidden="true"></span><div><b>Потрібно перевірити</b>${p.checkNote ? `<span>${esc(p.checkNote)}</span>` : ''}</div></div>` : ''}
@@ -1931,6 +1983,7 @@ panel.addEventListener('click', async e => {
   const act = a.dataset.act, p = P[selected];
   if (act === 'close') { panel.hidden = true; selected = null; render(); }
   if (act === 'focus') setFocus(p.id);
+  if (act === 'self') setSelf(p.id);
   if (act === 'edit') { editing = true; editNew = false; renderPanel(); }
   if (act === 'cancel') cancelEdit();
   if (act === 'pick') $('#filePick').click();
@@ -2721,7 +2774,7 @@ const TOUR = [
     t: 'Тягніть фон мишею — дерево рухається. Колесо миші — ближче чи далі. Клік по картці відкриває її, подвійний клік будує дерево від цієї людини.',
     art: () => TA.card(40, 40) + TA.card(188, 40) + TA.card(114, 100) + `<path class="ta-line" d="M132 60H188M155 60C155 80 160 90 160 100"/>` + TA.arrow('M260 120c18-10 22-30 10-46') + `<g class="ta-hand" transform="translate(262,118)"><path d="M0 0l8 18 3-7 7-3z"/></g>` },
   { all: true, h: 'Своє розташування карток',
-    t: 'Візьміть картку мишею й покладіть на вільне місце — вона там і залишиться, лінії підтягнуться. Так кожен складає дерево під себе, іншим ваше розташування не заважає. Кнопка «Автоматично» внизу повертає як було.',
+    t: 'Візьміть картку мишею й покладіть на вільне місце — вона там і залишиться, лінії підтягнуться. Затисніть Shift — переїде вся родина: подружжя, діти, онуки. Так кожен складає дерево під себе, іншим ваше розташування не заважає. Кнопка «Автоматично» внизу повертає як було.',
     art: () => TA.card(30, 70, '', 'ta-ghost') + TA.arrow('M126 90C170 90 180 50 214 46') + TA.card(212, 26) },
   { edit: true, h: 'Батьки й діти',
     t: 'Під лінією батьків є кружок — потягніть його на лінію між двома людьми, і діти стануть спільними для цієї пари. Наведіть мишу на лінію «батьки → дитина»: за кружки на її кінцях лінію можна перечепити до іншої людини або відʼєднати.',
@@ -2873,7 +2926,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204125947';
+const BUILD = '20261204130849';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
