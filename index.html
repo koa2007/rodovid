@@ -1031,23 +1031,6 @@ function layout() {
   const put = (id, x, gen) => { if (!pos.has(id)) pos.set(id, { x, y: gen * (H + GY), gen }); };
   const putAt = (id, x, y) => { if (!pos.has(id)) pos.set(id, { x, y, gen: Math.round(y / (H + GY)) }); };
   const unitW = n => W * (1 + n) + SG * n;
-  /* Поставити людину з подружжям одним блоком у ряд gen на краю (ліворуч/праворуч від уже зайнятого).
-     edge = { lo, hi } — межі ряду, оновлюються. Повертає xOf для членів блоку. */
-  function placeUnit(id, gen, side, edge) {
-    const sp = spousesSorted(id).filter(x => !pos.has(x)), order = arrange(id, sp), uw = unitW(order.length - 1), y = gen * (H + GY);
-    const ux = side === 'left' ? (edge.lo -= SG + uw) : edge.hi + SG;
-    if (side !== 'left') edge.hi = ux + uw;
-    const xOf = m => ux + order.indexOf(m) * (W + SG);
-    order.forEach(m => put(m, xOf(m), gen));
-    for (let i = 0; i + 1 < order.length; i++) {
-      const a = xOf(order[i]) + W, b2 = xOf(order[i + 1]), pair = [order[i], order[i + 1]];
-      if (!pair.includes(id)) continue;
-      hearts.push({ x: (a + b2) / 2, y: y + H / 2, a: pair[0], b: pair[1], m: marOf(pair[0], pair[1]), d: `M${a} ${y + H / 2}H${b2}` });
-    }
-    return { xOf, order, y };
-  }
-  const rowEdge = gen => { const r = [...pos.values()].filter(q => q.gen === gen);
-    return r.length ? { lo: Math.min(...r.map(q => q.x)), hi: Math.max(...r.map(q => q.x + W)) } : null; };
   const GG = GX * 2;   /* wider gap between children of different marriages */
   const gW = (g, depth) => { const s = splitKids(g.kids), n = s.fam.length + (s.col.length ? 1 : 0);
     return s.fam.reduce((a, k) => a + dW(k.id, depth + 1), 0) + (s.col.length ? W + 14 : 0) + GX * (n - 1); };
@@ -1107,55 +1090,41 @@ function layout() {
     const w = ps.length ? ps.reduce((s, q) => s + Math.max(W, pw(q, depth + 1)), 0) + SG * (ps.length - 1) : 0;
     pmemo.set(id, w); return w;
   }
+  /* Предки — у два проходи. Спершу лише прямі предки (батьки, діди…): вони стають «скелетом» і не перекривають
+     одне одного; предки батька — ліворуч, матері — праворуч, як у родовідній книзі. Потім брати й сестри кожного
+     предка зі своїми сімʼями — у найближче вільне місце зі свого боку. Так чужа гілка не займає місце, де мають
+     стояти чиїсь батьки (раніше через це Федір опинився окремо від дружини). */
+  const sibQ = [];
   function placeAnc(id, align, bound, depth) {
     const ps = depth > 8 ? [] : parentsOf(id).filter(q => !pos.has(q));
     if (!ps.length) return;
     const c = pos.get(id), T = pw(id, depth), cx = c.x + W / 2;
     let x = align === 'left' ? bound - T : align === 'right' ? bound : cx - T / 2;
-    const gen = c.gen - 1, y = gen * (H + GY), xs = [];
+    const gen = c.gen - 1, xs = [];
     ps.forEach(q => { const s = Math.max(W, pw(q, depth + 1)); const qx = x + s / 2 - W / 2; put(q, qx, gen); xs.push(qx); x += s + SG; });
-    let ox, oy;
-    if (xs.length === 2) { ox = (xs[0] + W + xs[1]) / 2; oy = y + H / 2; hearts.push({ x: ox, y: y + H / 2, a: ps[0], b: ps[1], m: marOf(ps[0], ps[1]), d: `M${xs[0] + W} ${y + H / 2}H${xs[1]}` }); }
-    else { ox = xs[0] + W / 2; oy = y + H; }
-    d += curve(ox, oy, cx, c.y);
-    // дядьки й тітки: інші діти бабусі й дідуся — поруч із татом (ліворуч) чи мамою (праворуч), кожен зі своїм подружжям
-    if (depth <= 2) {
-      const sibs = Object.values(P).filter(k => k.id !== id && !pos.has(k.id) && (ps.includes(k.father) || ps.includes(k.mother))).sort(byBorn);
-      if (sibs.length) {
-        const side = align === 'left' ? 'left' : 'right', edge = rowEdge(c.gen), sp2 = splitKids(sibs);
-        // бездітні дядьки й тітки — одним стовпчиком одразу біля свого брата/сестри, за краєм усіх рядів, які він перетинає
-        if (sp2.col.length) {
-          const h = sp2.col.length * (H + CG), y0 = c.y, near = [...pos.values()].filter(q => q.y < y0 + h && q.y + H > y0);
-          const x0 = side === 'left' ? Math.min(edge.lo, ...near.map(q => q.x)) - SG - W : Math.max(edge.hi, ...near.map(q => q.x + W)) + SG + 14;
-          sp2.col.forEach((k, i) => putAt(k.id, x0, y0 + i * (H + CG)));
-          if (side === 'left') edge.lo = Math.min(edge.lo, x0 - 14); else edge.hi = Math.max(edge.hi, x0 + W);
-        }
-        sp2.fam.forEach(sb => {
-          if (pos.has(sb.id)) return;
-          const u = placeUnit(sb.id, c.gen, side, edge);
-          d += curve(ox, oy, u.xOf(sb.id) + W / 2, c.y);
-          // двоюрідні (за перемикачем): діти дядька/тітки — рядом нижче, теж з краю
-          if (!cousinsOn) return;
-          const ks = kidsOf(sb.id).filter(k => !pos.has(k.id)); if (!ks.length) return;
-          // кожен двоюрідний — разом зі своєю сімʼєю й нащадками; ставимо за край УСІХ нижчих рядів, щоб нічого не перекрити
-          ks.forEach(k => {
-            const o = otherParent(k, sb.id), adj = o && u.order.includes(o) && Math.abs(u.order.indexOf(o) - u.order.indexOf(sb.id)) === 1;
-            const [kx, ky] = adj ? [(Math.min(u.xOf(o), u.xOf(sb.id)) + W + Math.max(u.xOf(o), u.xOf(sb.id))) / 2, u.y + H / 2] : [u.xOf(sb.id) + W / 2, u.y + H];
-            const rows = [...pos.values()].filter(q => q.gen > c.gen);
-            const w = dW(k.id, depth + 2);
-            const x0 = side === 'left'
-              ? Math.min(u.xOf(sb.id), ...rows.map(q => q.x)) - SG - w
-              : Math.max(u.xOf(sb.id) + W, ...rows.map(q => q.x + W)) + SG;
-            placeDesc(k.id, x0, c.gen + 1, depth + 2);
-            const pk = pos.get(k.id); if (pk) d += curve(kx, ky, pk.x + W / 2, pk.y);
-          });
-        });
-      }
-    }
-    // предків далі вгору — після своїх братів і сестер: так рідні стоять поруч, а двоюрідні — з краю (без перехрещених ліній)
-    // як у родовідній книзі: предки батька — ліворуч, матері — праворуч; так їхні гілки не перехрещуються
+    const ox = xs.length === 2 ? (xs[0] + W + xs[1]) / 2 : xs[0] + W / 2;
+    sibQ.push({ id, ps, side: align === 'left' ? 'left' : 'right', depth });
     if (ps.length === 2) { placeAnc(ps[0], 'left', ox, depth + 1); placeAnc(ps[1], 'right', ox, depth + 1); }
     else ps.forEach(q => placeAnc(q, 'center', 0, depth + 1));
+  }
+  // брати й сестри предків (до прадідів; далі — загальна «доставка» блоком біля батьків): бездітні стовпчиком найближче, сімʼї — далі
+  function placeSibs() {
+    sibQ.sort((a, b) => a.depth - b.depth).forEach(({ id, ps, side, depth }) => {
+      if (depth > 2) return;
+      const c = pos.get(id);
+      const sibs = Object.values(P).filter(k => k.id !== id && !pos.has(k.id) && !spousesOf(k.id).some(x => pos.has(x)) && (ps.includes(k.father) || ps.includes(k.mother))).sort(byBorn);
+      if (!sibs.length) return;
+      const sp2 = splitKids(sibs), blocks = [];
+      if (sp2.col.length) blocks.push({ w: W + 14, h: sp2.col.length * (H + CG) - CG, put: x => sp2.col.forEach((k, i) => putAt(k.id, x + 14, c.y + i * (H + CG))) });
+      sp2.fam.forEach(sb => blocks.push({ w: dW(sb.id, 0), h: spanH(sb.id, 0), put: x => placeDesc(sb.id, x, c.gen, 0) }));
+      const step = (W + SG) / 2; let edge = side === 'right' ? c.x + W + SG : c.x - SG;
+      blocks.forEach(bl => {
+        for (let i = 0; i < 400; i++) {
+          const x = side === 'right' ? edge + i * step : edge - bl.w - i * step;
+          if (!blocked(x, c.y, bl.w, bl.h)) { bl.put(x); edge = side === 'right' ? x + bl.w + GX : x - GX; return; }
+        }
+      });
+    });
   }
   placeDesc(root.id, 0, rootGen, 0);
   const otherId = root.id === f.father ? f.mother : root.id === f.mother ? f.father : spousesSorted(root.id)[0];
@@ -1165,6 +1134,7 @@ function layout() {
     const bound = (Math.min(ra.x, rb.x) + W + Math.max(ra.x, rb.x)) / 2;
     placeAnc(l, 'left', bound, 0); placeAnc(r, 'right', bound, 0);
   } else { placeAnc(root.id, 'center', 0, 0); if (rb) placeAnc(otherId, 'center', 0, 0); }
+  placeSibs();
   // 🔴 На дереві видно ВСІХ повʼязаних родичів (Igor 04.12.2026: «не нужно так прятать, должны видны быть все»).
   // Кого не поставила основна розкладка — додаємо: батьків над дитиною (якщо там вільно), дітей і подружжя —
   // з усією їхньою гілкою з правого краю, нічого не перекриваючи. Розставити зручніше можна мишкою.
@@ -3126,7 +3096,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204161621';
+const BUILD = '20261204161853';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
