@@ -1177,6 +1177,12 @@ function layout() {
       }
       if (!sp && !par && kid) {
         const c = pos.get(kid.id), y = c.y - (H + GY), other = [kid.father, kid.mother].find(x => x && x !== q.id && pos.has(x));
+        // другий із батьків — ще не на дереві і це подружжя: ставимо їх парою над дитиною, а не нарізно
+        const op = [kid.father, kid.mother].find(x => x && x !== q.id && P[x] && !pos.has(x) && spousesOf(q.id).includes(x));
+        if (op) {
+          const pw2 = W * 2 + SG, cx = c.x + W / 2, x0 = !blocked(cx - pw2 / 2, y, pw2, H) ? cx - pw2 / 2 : nearFree(cx, y, pw2, H);
+          if (x0 != null) { const [l, r] = arrange(q.id, [op]); putAt(l, x0, y); putAt(r, x0 + W + SG, y); changed = true; return; }
+        }
         const want = other ? pos.get(other).x + (P[q.id].sex === 'f' ? W + SG : -(W + SG)) : c.x;
         const x = !blocked(want, y, W, H) ? want : nearFree(want + W / 2, y, W, H);
         putAt(q.id, x != null ? x : rightEdge(c.gen - 1), y); changed = true; return;
@@ -3053,7 +3059,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204160214';
+const BUILD = '20261204160335';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
