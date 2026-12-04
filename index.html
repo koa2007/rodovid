@@ -185,6 +185,8 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .mar:hover .heart,.mar:focus-visible .heart{stroke:var(--accent);stroke-width:2}
 .myr{font-weight:700;font-size:10.5px;fill:var(--muted);font-variant-numeric:tabular-nums}
 .mar.div .heart-in{fill:var(--muted)}
+.mar .mar-end{fill:var(--card);stroke:var(--accent);stroke-width:2;opacity:0;cursor:grab;transition:opacity .12s}
+.mar:hover .mar-end{opacity:1}
 .mar .mline{fill:none;stroke:var(--line);stroke-width:2;stroke-linecap:round}
 .mar .mhit{fill:none;stroke:transparent;stroke-width:22}
 .mar .knot{fill:transparent;stroke:transparent;stroke-width:2}
@@ -871,21 +873,22 @@ function geometry(pos) {
   ids.forEach(a => spousesOf(a).forEach(b => {
     if (!pos.has(b) || cpl.has(key(a, b))) return;
     const A = pos.get(a), Bp = pos.get(b), [la, rb] = A.x <= Bp.x ? [a, b] : [b, a], Lp = pos.get(la), Rp = pos.get(rb);
-    let path, hx, hy, o;
+    let path, hx, hy, o, ea, eb;
     if (Math.abs(Lp.y - Rp.y) < 2 && Rp.x - (Lp.x + W) > -1) {
       const y = Lp.y + H / 2;
       const between = ids.some(id => id !== a && id !== b && Math.abs(pos.get(id).y - Lp.y) < 2 && pos.get(id).x > Lp.x && pos.get(id).x < Rp.x);
-      if (!between) { path = `M${Lp.x + W} ${y}H${Rp.x}`; hx = (Lp.x + W + Rp.x) / 2; hy = y; o = [hx, hy]; }
-      else { const x1 = Lp.x + W * .7, x2 = Rp.x + W * .3, y0 = Lp.y; path = `M${x1} ${y0}C${x1} ${y0 - 40} ${x2} ${y0 - 40} ${x2} ${y0}`; hx = (x1 + x2) / 2; hy = y0 - 30; o = [Rp.x + W / 2, Rp.y + H]; }
+      if (!between) { path = `M${Lp.x + W} ${y}H${Rp.x}`; hx = (Lp.x + W + Rp.x) / 2; hy = y; o = [hx, hy]; ea = [Lp.x + W, y]; eb = [Rp.x, y]; }
+      else { const x1 = Lp.x + W * .7, x2 = Rp.x + W * .3, y0 = Lp.y; path = `M${x1} ${y0}C${x1} ${y0 - 40} ${x2} ${y0 - 40} ${x2} ${y0}`; hx = (x1 + x2) / 2; hy = y0 - 30; o = [Rp.x + W / 2, Rp.y + H]; ea = [x1, y0]; eb = [x2, y0]; }
     } else if (Rp.x - (Lp.x + W) > 20) {
       const x1 = Lp.x + W, y1 = Lp.y + H / 2, x2 = Rp.x, y2 = Rp.y + H / 2, mx = (x1 + x2) / 2;
-      path = `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`; hx = mx; hy = (y1 + y2) / 2; o = [hx, hy];
+      path = `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`; hx = mx; hy = (y1 + y2) / 2; o = [hx, hy]; ea = [x1, y1]; eb = [x2, y2];
     } else {   // одна над одною — зʼєднуємо низ верхньої з верхом нижньої
       const [T, Bt] = Lp.y <= Rp.y ? [Lp, Rp] : [Rp, Lp], x1 = T.x + W / 2, y1 = T.y + H, x2 = Bt.x + W / 2, y2 = Bt.y;
       path = curve(x1, y1, x2, y2); hx = (x1 + x2) / 2; hy = (y1 + y2) / 2; o = [hx, hy];
+      [ea, eb] = T === Lp ? [[x1, y1], [x2, y2]] : [[x2, y2], [x1, y1]];
     }
     cpl.set(key(a, b), o);
-    hearts.push({ x: hx, y: hy, a: la, b: rb, m: marOf(la, rb), d: path });
+    hearts.push({ x: hx, y: hy, a: la, b: rb, m: marOf(la, rb), d: path, ea, eb });
   }));
   const groups = new Map();
   ids.forEach(k => {
@@ -1208,7 +1211,7 @@ function heartsHtml(L) {
   return L.hearts.map(h => {
     const div = h.m.end === 'divorce' || h.m.end === 'apart', civ = h.m.kind === 'civil', y1 = marYears(h.m);
     return `<g class="mar${div ? ' div' : ''}${civ ? ' civil' : ''}" data-mar="${h.a}|${h.b}" tabindex="0" role="button" aria-label="${civ ? 'Цивільний шлюб' : 'Шлюб'}: ${esc(fullName(P[h.a]))} і ${esc(fullName(P[h.b]))}">
-      <path class="mline" d="${h.d}"/><path class="mhit" d="${h.d}"/>
+      <path class="mline" d="${h.d}"/><path class="mhit" d="${h.d}"/>${can() ? [['a', h.ea], ['b', h.eb]].map(([w, e]) => `<circle class="mar-end" data-who="${w === 'a' ? h.a : h.b}" data-other="${w === 'a' ? h.b : h.a}" cx="${e[0]}" cy="${e[1]}" r="6"><title>Перетягніть на іншу людину — шлюб буде з нею замість ${esc(fullName(P[w === 'a' ? h.a : h.b]))}. На вільне місце — прибрати шлюб</title></circle>`).join('') : ''}
       <g transform="translate(${h.x},${h.y})">${y1 ? `<text class="myr" y="-9" text-anchor="middle">${y1}</text>` : ''}<circle class="knot" r="7"/></g></g>`;
   }).join('');
 }
@@ -1401,6 +1404,54 @@ async function endLink(e) {
   render(); if (selected) renderPanel(); toast('Звʼязок змінено');
 }
 svg.addEventListener('pointerup', endLink, true); svg.addEventListener('pointercancel', endLink, true);
+/* Перетягування кінця лінії подружжя: шлюб із іншою людиною замість цієї або прибрати шлюб. */
+let mdrag = null;
+svg.addEventListener('pointerdown', e => {
+  const h = e.target.closest && e.target.closest('.mar-end');
+  if (!h || !can() || editing) return;
+  e.stopImmediatePropagation(); cancelAnimationFrame(anim); svg.setPointerCapture(e.pointerId);
+  const sib = [...h.parentNode.querySelectorAll('.mar-end')].find(x => x !== h);
+  mdrag = { id: e.pointerId, who: h.dataset.who, other: h.dataset.other, fixed: [+sib.getAttribute('cx'), +sib.getAttribute('cy')], over: null, moved: false };
+}, true);
+const marEndTarget = e => { const n = nodeAt(e); return n && n.dataset.id !== mdrag.who && n.dataset.id !== mdrag.other ? n : null; };
+svg.addEventListener('pointermove', e => {
+  if (!mdrag || e.pointerId !== mdrag.id) return;
+  e.stopImmediatePropagation(); mdrag.moved = true;
+  const [wx, wy] = worldOf(e);
+  $('#bGhost').setAttribute('d', `M${mdrag.fixed[0]} ${mdrag.fixed[1]}L${wx} ${wy}`);
+  const t = marEndTarget(e);
+  if (mdrag.over !== t) { if (mdrag.over) mdrag.over.classList.remove('drop'); if (t) t.classList.add('drop'); mdrag.over = t; }
+}, true);
+function unlinkSpouses(a, b) { [[a, b], [b, a]].forEach(([x, y]) => { P[x].spouses = (P[x].spouses || []).filter(s => s !== y); if (P[x].mar) delete P[x].mar[y]; }); }
+async function endMarEnd(e) {
+  if (!mdrag || e.pointerId !== mdrag.id) return;
+  e.stopImmediatePropagation();
+  const m = mdrag; mdrag = null; $('#bGhost').setAttribute('d', '');
+  if (m.over) m.over.classList.remove('drop');
+  render();
+  if (e.type === 'pointercancel' || !m.moved) return;
+  const W1 = P[m.who], O = P[m.other], t = m.over, common = kidsOf(m.who).filter(k => otherParent(k, m.who) === m.other);
+  const kidsNote = common.length ? ` Спільні діти (${common.map(k => fullName(k)).join(', ')}) лишаються дітьми ${fullName(W1)} — якщо треба, перечепіть їхні лінії.` : '';
+  if (t) {
+    const T = P[t.dataset.id];
+    if (spousesOf(m.other).includes(T.id)) { toast(`${fullName(T)} вже в шлюбі з ${fullName(O)}`); return; }
+    const ok = await confirmBox({ title: 'Змінити шлюб?', ok: 'Змінити',
+      text: `Шлюб ${fullName(O)} буде з ${fullName(T)} замість ${fullName(W1)}.${kidsNote} Скасувати можна стрілкою «Скасувати».` });
+    if (!ok) return;
+    const data = { ...marOf(m.who, m.other) }; delete data.left;
+    snap(); unlinkSpouses(m.who, m.other);
+    P[T.id].spouses = (P[T.id].spouses || []).concat(m.other); P[m.other].spouses = (P[m.other].spouses || []).concat(T.id); setMar(T.id, m.other, data);
+    log(`Шлюб: ${fullName(O)} — ${fullName(T)} (замість ${fullName(W1)})`);
+  } else {
+    const ok = await confirmBox({ title: 'Прибрати шлюб?', ok: 'Прибрати', danger: true,
+      text: `${fullName(W1)} і ${fullName(O)} більше не будуть подружжям на дереві.${common.length ? ` Спільні діти лишаються дітьми обох.` : ''} Скасувати можна стрілкою «Скасувати».` });
+    if (!ok) return;
+    snap(); unlinkSpouses(m.who, m.other);
+    log(`Прибрано шлюб: ${fullName(W1)} і ${fullName(O)}`);
+  }
+  render(); if (selected) renderPanel(); toast('Шлюб змінено');
+}
+svg.addEventListener('pointerup', endMarEnd, true); svg.addEventListener('pointercancel', endMarEnd, true);
 /* Перетягування «пучка» дітей на сердечко шлюбу: діти отримують другого з батьків. */
 let bdrag = null;
 const worldOf = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left - V.x) / V.k, (e.clientY - r.top - V.y) / V.k]; };
@@ -2707,7 +2758,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204113557';
+const BUILD = '20261204113945';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
