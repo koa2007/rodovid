@@ -1219,8 +1219,8 @@ function heartsHtml(L) {
   return L.hearts.map(h => {
     const div = h.m.end === 'divorce' || h.m.end === 'apart', civ = h.m.kind === 'civil', y1 = marYears(h.m);
     return `<g class="mar${div ? ' div' : ''}${civ ? ' civil' : ''}" data-mar="${h.a}|${h.b}" tabindex="0" role="button" aria-label="${civ ? 'Цивільний шлюб' : 'Шлюб'}: ${esc(fullName(P[h.a]))} і ${esc(fullName(P[h.b]))}">
-      <path class="mline" d="${h.d}"/><path class="mhit" d="${h.d}"/>${can() ? [['a', h.ea], ['b', h.eb]].map(([w, e]) => `<circle class="mar-end" data-who="${w === 'a' ? h.a : h.b}" data-other="${w === 'a' ? h.b : h.a}" cx="${e[0]}" cy="${e[1]}" r="6"><title>Перетягніть на іншу людину — шлюб буде з нею замість ${esc(fullName(P[w === 'a' ? h.a : h.b]))}. На вільне місце — прибрати шлюб</title></circle>`).join('') : ''}
-      <g transform="translate(${h.x},${h.y})">${y1 ? `<text class="myr" y="-9" text-anchor="middle">${y1}</text>` : ''}<circle class="knot" r="7"/></g></g>`;
+      <path class="mline" d="${h.d}"/><path class="mhit" d="${h.d}"/>
+      <g transform="translate(${h.x},${h.y})">${y1 ? `<text class="myr" y="-9" text-anchor="middle">${y1}</text>` : ''}<circle class="knot" r="7"/></g>${can() ? [['a', h.ea], ['b', h.eb]].map(([w, e]) => `<circle class="mar-end" data-who="${w === 'a' ? h.a : h.b}" data-other="${w === 'a' ? h.b : h.a}" cx="${e[0]}" cy="${e[1]}" r="6"><title>Перетягніть на іншу людину — шлюб буде з нею замість ${esc(fullName(P[w === 'a' ? h.a : h.b]))}. На вільне місце — прибрати шлюб</title></circle>`).join('') : ''}</g>`;
   }).join('');
 }
 function bundlesHtml(L) {
@@ -2766,7 +2766,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204114308';
+const BUILD = '20261204114428';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
