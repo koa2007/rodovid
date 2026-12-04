@@ -458,6 +458,7 @@ fieldset.fld{border:0;padding:0;margin:0}
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
@@ -505,6 +506,7 @@ fieldset.fld{border:0;padding:0;margin:0}
       <div class="who-sel"><span class="who-av" id="whoAv">?</span><span class="who-name" id="whoName"></span></div>
       <button class="btn rel-tg" id="btnRel" type="button" role="switch" aria-checked="false" title="Підписати на картках, хто кому родич відносно вибраної людини"><span class="sw" aria-hidden="true"></span><span class="lbl">Хто кому</span></button>
       <button class="btn" id="btnDates" type="button" title="Дні народження й памʼятні дати"><svg class="i"><use href="#i-cal"/></svg><span class="lbl">Дати</span><span class="dbadge" id="datesBadge" hidden></span></button>
+      <button class="btn" id="btnUndo" type="button" title="Скасувати останню зміну (Ctrl+Z)"><svg class="i"><use href="#i-undo"/></svg><span class="lbl">Скасувати</span></button>
       <button class="btn" id="btnJournal" type="button"><svg class="i"><use href="#i-clock"/></svg><span class="lbl">Журнал</span></button>
       <button class="btn" id="btnAccess" type="button"><svg class="i"><use href="#i-key"/></svg><span class="lbl">Доступи</span></button>
       <button class="btn" id="btnBackup" type="button"><svg class="i"><use href="#i-download"/></svg><span class="lbl">Копія</span></button>
@@ -1790,20 +1792,52 @@ async function openJournal() {
   ov.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
   const u = $('#jUndo'); if (u) u.onclick = async () => {
     u.disabled = true;
-    try {
-      let r;
-      try { r = await api('undo', { id: top.id }); }
-      catch (e) {
-        if (e.code !== 'expose' || realRole !== 'admin') throw e;
-        const ok = await confirmBox({ title: 'Скасування відкриє приховане', text: e.message + ' Скасувати все одно?', ok: 'Скасувати й відкрити', danger: true });
-        if (!ok) return openJournal();
-        r = await api('undo', { id: top.id, confirmExpose: true });
-      }
-      closeModal(); editing = false; await loadData(); toast('Скасовано: ' + r.text);
-    }
-    catch (e) { u.disabled = false; fail(e); }
+    const done = await undoEntry(top);
+    if (done === false) u.disabled = false;
+    if (done === null) openJournal();
   };
 }
+/* Скасувати запис журналу (останній). true — скасовано, false — помилка, null — людина передумала. */
+async function undoEntry(top) {
+  try {
+    let r;
+    try { r = await api('undo', { id: top.id }); }
+    catch (e) {
+      if (e.code !== 'expose' || realRole !== 'admin') throw e;
+      const ok = await confirmBox({ title: 'Скасування змінить, що бачать родичі', text: e.message + ' Скасувати все одно?', ok: 'Скасувати все одно', danger: true });
+      if (!ok) return null;
+      r = await api('undo', { id: top.id, confirmExpose: true });
+    }
+    closeModal(); editing = false; await loadData(); toast('Скасовано: ' + r.text);
+    return true;
+  } catch (e) { fail(e); return false; }
+}
+/* Кнопка «Скасувати» вгорі й Ctrl+Z: показуємо, що саме скасується, і просимо підтвердити. */
+let undoBusy = false;
+async function quickUndo() {
+  if (undoBusy || !me || preview || role === 'viewer') return;
+  if (editing) { toast('Спершу збережіть або закрийте форму'); return; }
+  undoBusy = true;
+  try {
+    let items;
+    try { items = (await api('journal')).items; } catch (e) { fail(e); return; }
+    const top = items[0];
+    if (!top) { toast('Змін ще не було — скасовувати нічого'); return; }
+    if (!top.undoable || !(realRole === 'admin' || top.mine)) {
+      toast(top.mine ? 'Цю зміну вже не скасувати — відкрийте «Журнал»' : `Остання зміна — «${top.text}» (${top.who}). Скасувати її може той, хто її зробив, або адміністратор`, 6000);
+      return;
+    }
+    const ok = await confirmBox({ title: 'Скасувати останню зміну?', ok: 'Скасувати зміну',
+      text: `«${top.text}» — ${top.who}, ${hhmm(top.time)}. Дерево повернеться до стану перед цією зміною.` });
+    if (ok) await undoEntry(top);
+  } finally { undoBusy = false; }
+}
+$('#btnUndo').onclick = quickUndo;
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' && e.code !== 'KeyZ') return;
+  const t = e.target; if (t && (t.closest('input, textarea, select, [contenteditable]') || $('#modalRoot').innerHTML)) return;   // у полях Ctrl+Z — звичайне скасування тексту
+  e.preventDefault(); quickUndo();
+});
 
 /* ---------- доступи (тільки адміністратор) ---------- */
 let accessItems = [], adminsList = [];
@@ -2246,6 +2280,7 @@ function applyRoleUi() {
   const admin = realRole === 'admin' && !preview;
   $('#btnAccess').hidden = !admin; $('#btnBackup').hidden = !admin;
   $('#btnJournal').hidden = role === 'viewer';
+  $('#btnUndo').hidden = role === 'viewer' || !!preview;
   $('#btnLogout').hidden = !SESSION || !!preview;
   const nm = preview ? preview.name : (me && me.name) || '';
   $('#whoAv').textContent = (nm[0] || '?').toUpperCase();
@@ -2324,7 +2359,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204093043';
+const BUILD = '20261204095544';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
