@@ -200,6 +200,16 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .node:hover .card{stroke:var(--accent-soft);filter:drop-shadow(0 4px 6px rgba(21,26,45,.08)) drop-shadow(0 16px 28px rgba(21,26,45,.14))}
 .node.focus .card{stroke:var(--accent)}
 .node.line .card{stroke:var(--accent);stroke-opacity:.4}
+.fw{cursor:pointer}
+.fw .fw-b{fill:var(--card);stroke:var(--bg, #fff);stroke-width:2}
+.fw.m .fw-c{fill:rgba(61,123,250,.13)}
+.fw.f .fw-c{fill:rgba(240,96,158,.13)}
+.fw:hover .fw-c,.fw:focus-visible .fw-c{fill-opacity:2.2}
+.fw:focus-visible{outline:none}
+.fw.sel .fw-b,.fw.me .fw-b{stroke:var(--accent);stroke-width:3}
+.fw-t{fill:var(--ink)}
+.fw-y{fill:var(--muted)}
+.fw-empty{fill:none;stroke:var(--line);stroke-dasharray:6 6;opacity:.7}
 .vmenu{position:absolute;z-index:30;min-width:280px;background:var(--card);border-radius:16px;box-shadow:var(--sh-lg);padding:6px;display:grid;gap:2px}
 .vmenu .m-item{align-items:flex-start}
 .vmenu .m-item small{display:block;font-weight:500;color:var(--muted);font-size:calc(12.5px*var(--fs));margin-top:2px}
@@ -998,12 +1008,12 @@ function topAncestor(id) {
   return best;
 }
 /* Вигляд дерева: tidy — від батьків людини (охайно), clan — від найстаршої пари, me — людина посередині. */
-let VIEW = ['tidy', 'clan', 'me'].includes(store.get('rodovid-view')) ? store.get('rodovid-view') : 'tidy';
-const VIEWS = { tidy: ['Охайне дерево', 'Батьки й діти, бездітні — стовпчиком'], clan: ['Від прародича', 'Уся родина від найстаршої пари'], me: ['Моя лінія по центру', 'Предки вгорі, діти внизу, решта збоку'] };
+let VIEW = ['tidy', 'clan', 'me', 'fan'].includes(store.get('rodovid-view')) ? store.get('rodovid-view') : 'tidy';
+const VIEWS = { tidy: ['Охайне дерево', 'Батьки й діти, бездітні — стовпчиком'], clan: ['Від прародича', 'Уся родина від найстаршої пари'], me: ['Моя лінія по центру', 'Предки вгорі, діти внизу, решта збоку'], fan: ['Віяло предків', 'Предки півколом навколо людини'] };
 /* Ручні зсуви карток — окремо для кожного вигляду (у кожному картки стоять по-різному).
    🔴 Зсуви рахуються від автоматичного місця; старі (ключ без префікса) робились під попередню розкладку
    і з новою не збігаються — тому «Охайне» має власний ключ «t-», а старі просто не застосовуються. */
-const vkey = () => ({ tidy: 't-', clan: 'c-', me: 'm-' })[VIEW] + focus;
+const vkey = () => ({ tidy: 't-', clan: 'c-', me: 'm-', fan: 'f-' })[VIEW] + focus;
 const CG = 18;   // проміжок між картками в стовпчику
 const leaf = id => !spousesOf(id).length && !kidsOf(id).length;
 /* Бездітних і неодружених братів і сестер (від трьох) ставимо стовпчиком — дерево не розтягується в довгий ряд. */
@@ -1143,7 +1153,9 @@ function layout() {
       }
     }
     // предків далі вгору — після своїх братів і сестер: так рідні стоять поруч, а двоюрідні — з краю (без перехрещених ліній)
-    ps.forEach(q => placeAnc(q, 'center', 0, depth + 1));
+    // як у родовідній книзі: предки батька — ліворуч, матері — праворуч; так їхні гілки не перехрещуються
+    if (ps.length === 2) { placeAnc(ps[0], 'left', ox, depth + 1); placeAnc(ps[1], 'right', ox, depth + 1); }
+    else ps.forEach(q => placeAnc(q, 'center', 0, depth + 1));
   }
   placeDesc(root.id, 0, rootGen, 0);
   const otherId = root.id === f.father ? f.mother : root.id === f.mother ? f.father : spousesSorted(root.id)[0];
@@ -1208,10 +1220,59 @@ function layout() {
   const settled = [], order = [...pos.keys()].sort((a, b) => (offs[b] ? 1 : 0) - (offs[a] ? 1 : 0));
   order.forEach(id => {
     const p = pos.get(id);
-    for (let i = 0; i < 60 && settled.some(q => over(p, q)); i++) p.x += W + SG;
+    if (settled.some(q => over(p, q))) {
+      const x0 = p.x, y0 = p.y, st = (W + SG) / 2;
+      const cand = [];
+      for (let r = 0; r <= 2; r++) for (let i = 0; i <= 40; i++) [1, -1].forEach(sg => { if (i || sg > 0) cand.push([sg * i * st, r * (H + GY)]); });
+      cand.sort((a, b) => (Math.abs(a[0]) + a[1] * 2) - (Math.abs(b[0]) + b[1] * 2));
+      const hit = cand.find(([dx, dy]) => !settled.some(q => over({ x: x0 + dx, y: y0 + dy }, q)));
+      if (hit) { p.x = x0 + hit[0]; p.y = y0 + hit[1]; } else for (let i = 0; i < 60 && settled.some(q => over(p, q)); i++) p.x += W + SG;
+    }
     settled.push(p);
   });
   return Object.assign({ pos, auto }, geometry(pos));
+}
+
+/* «Віяло предків»: людина внизу посередині, предки півколом над нею по поколіннях — батькова лінія ліворуч,
+   материна праворуч. Порожній сектор — предок ще не внесений. Клік — картка людини, подвійний — віяло від неї. */
+const FAN_R0 = 170, FAN_RW = 170, FAN_MAX = 6;
+function fanView() {
+  const rings = [[focus]];
+  for (let g = 1; g <= FAN_MAX; g++) {
+    const cur = [];
+    rings[g - 1].forEach(id => { const p = id && P[id]; cur.push(p ? (P[p.father] ? p.father : '') : null, p ? (P[p.mother] ? p.mother : '') : null); });
+    if (!cur.some(x => x)) break;
+    rings.push(cur);
+  }
+  const G = rings.length - 1, pos = new Map(), pt = (r, a) => `${(r * Math.cos(a)).toFixed(1)} ${(r * Math.sin(a)).toFixed(1)}`;
+  const lines = (q, maxW, n) => {
+    const out = [[q.given || 'Без імені', 700, 15], [surOf(q) || '', 600, 13], [years(q) || '', 600, 12]].filter(l => l[0]).slice(0, n);
+    const gap = 17, top = -((out.length - 1) * gap) / 2;
+    return out.map(([t, w, s], i) => { const f = fitLine(t, w, s, maxW); return `<text class="${i === 2 ? 'fw-y' : 'fw-t'}" y="${(top + i * gap + 4).toFixed(1)}" text-anchor="middle" style="font-size:${f.fs}px;font-weight:${w}">${esc(f.t)}</text>`; }).join('');
+  };
+  let html = '';
+  for (let g = G; g >= 1; g--) {
+    const n = 2 ** g, r1 = FAN_R0 + (g - 1) * FAN_RW + 3, r2 = FAN_R0 + g * FAN_RW, da = Math.PI / n;
+    rings[g].forEach((id, i) => {
+      if (id === null) return;
+      const a1 = Math.PI + i * da + .006, a2 = Math.PI + (i + 1) * da - .006, am = (a1 + a2) / 2, rm = (r1 + r2) / 2;
+      const d = `M${pt(r1, a1)}L${pt(r2, a1)}A${r2} ${r2} 0 0 1 ${pt(r2, a2)}L${pt(r1, a2)}A${r1} ${r1} 0 0 0 ${pt(r1, a1)}Z`;
+      if (!id) { html += `<path class="fw-empty" d="${d}"><title>Ще не внесено</title></path>`; return; }
+      const q = P[id], cx = rm * Math.cos(am), cy = rm * Math.sin(am), deg = am * 180 / Math.PI;
+      pos.set(id, { x: cx - W / 2, y: cy - H / 2 });
+      const tang = g <= 2, wid = rm * (a2 - a1);
+      const rot = tang ? deg + 90 : (deg < 270 ? deg + 180 : deg), maxW = tang ? wid - 24 : FAN_RW - 22, nl = tang ? 3 : wid > 110 ? 3 : wid > 62 ? 2 : 1;
+      html += `<g class="fw ${q.sex === 'f' ? 'f' : 'm'}${id === selected ? ' sel' : ''}" data-id="${id}" tabindex="0" role="button" aria-label="${esc(fullName(q))}, ${esc(years(q))}">
+        <path class="fw-b" d="${d}"/><path class="fw-c" d="${d}"/><g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${rot.toFixed(1)})">${lines(q, maxW, nl)}</g></g>`;
+    });
+  }
+  const f = P[focus];
+  pos.set(focus, { x: -W / 2, y: -FAN_R0 / 2 - H / 2 });
+  html += `<g class="fw me ${f.sex === 'f' ? 'f' : 'm'}${focus === selected ? ' sel' : ''}" data-id="${focus}" tabindex="0" role="button" aria-label="${esc(fullName(f))}">
+    <path class="fw-b" d="M${-FAN_R0} 0A${FAN_R0} ${FAN_R0} 0 0 1 ${FAN_R0} 0Z"/><path class="fw-c" d="M${-FAN_R0} 0A${FAN_R0} ${FAN_R0} 0 0 1 ${FAN_R0} 0Z"/>
+    <g transform="translate(0,${-FAN_R0 * .42})">${lines(f, FAN_R0 * 1.5, 3)}</g></g>`;
+  const R = FAN_R0 + Math.max(G, 1) * FAN_RW;
+  return { html, L: { pos, auto: new Map(), links: [], hearts: [], bundles: [], minX: -R, maxX: R, minY: -R, maxY: 10 } };
 }
 
 /* Імʼя, по батькові й прізвище — окремими рядками; задовгий рядок зменшується, щоб влізти цілком (до 10 px), і лише потім обрізається. */
@@ -1334,6 +1395,7 @@ function render() {
     $('#emptyText').textContent = can() ? 'Почніть із себе або з найстаршого родича, якого знаєте. Далі додавайте батьків, дітей і подружжя прямо з картки.' : 'Тут зʼявляться родичі, щойно їх додадуть.';
     return;
   }
+  if (VIEW === 'fan') { const F = fanView(); L = F.L; $('#zReset').hidden = true; vp.innerHTML = `<g>${F.html}</g><path class="b-ghost" id="bGhost" d=""/>`; return; }
   L = layout();
   // «Від прародича»: пряма лінія людини (її предки) трохи виділена, щоб знайти себе серед усього роду
   const lineage = new Set();
@@ -1699,7 +1761,7 @@ svg.addEventListener('pointerdown', e => {
   cancelAnimationFrame(anim);
   if (!$('#menu').hidden) menuOpen(false);   // натиснули на дерево — меню закривається (клік по картці до документа не доходить)
   svg.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pts.size === 1) { pan = { x: e.clientX, y: e.clientY, vx: V.x, vy: V.y, shift: e.shiftKey }; moved = false; downNode = e.target.closest('.node'); downMar = e.target.closest('.mar'); }
+  if (pts.size === 1) { pan = { x: e.clientX, y: e.clientY, vx: V.x, vy: V.y, shift: e.shiftKey }; moved = false; downNode = e.target.closest('.node, .fw'); downMar = e.target.closest('.mar'); }
   else if (pts.size === 2) {
     const [a, b] = [...pts.values()]; const r = svg.getBoundingClientRect();
     pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: V.k, cx: (a.x + b.x) / 2 - r.left, cy: (a.y + b.y) / 2 - r.top, vx: V.x, vy: V.y };
@@ -1718,7 +1780,7 @@ svg.addEventListener('pointermove', e => {
     if (Math.abs(dx) + Math.abs(dy) > 4) {
       moved = true;
       // мишкою по картці (у редактора) — тягнемо картку, а не дерево
-      if (downNode && e.pointerType === 'mouse' && me && !editing) { startCard(downNode, pan, e.shiftKey || pan.shift); pan = null; moveCard(e); return; }
+      if (downNode && downNode.classList.contains('node') && e.pointerType === 'mouse' && me && !editing) { startCard(downNode, pan, e.shiftKey || pan.shift); pan = null; moveCard(e); return; }
       svg.classList.add('grabbing');
     }
     if (moved) { V.x = pan.vx + dx; V.y = pan.vy + dy; apply(); }
@@ -1742,7 +1804,7 @@ function endPtr(e) {
 svg.addEventListener('pointerup', endPtr); svg.addEventListener('pointercancel', endPtr);
 svg.addEventListener('keydown', e => { const mk = e.target.closest && e.target.closest('.mar');
   if (mk && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return openMarriage(...mk.dataset.mar.split('|')); }
-  const n = e.target.closest && e.target.closest('.node'); if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(n.dataset.id); } });
+  const n = e.target.closest && e.target.closest('.node, .fw'); if (n && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(n.dataset.id); } });
 const zoomCenter = f => { const r = svg.getBoundingClientRect(), b = viewBox(); zoomAt(r.left + b.w / 2, r.top + (b.top + b.h) / 2, V.k * f); };
 $('#zIn').onclick = () => zoomCenter(1.25);
 $('#zOut').onclick = () => zoomCenter(1 / 1.25);
@@ -1765,7 +1827,7 @@ function closeViewMenu(back) { const m = $('#vMenu'); if (m.hidden) return; m.hi
 function setView(v) {
   closeViewMenu(true);
   if (!VIEWS[v] || v === VIEW) return;
-  VIEW = v; store.set('rodovid-view', v); savePrefs(); render(); centerOn(focus);
+  VIEW = v; store.set('rodovid-view', v); savePrefs(); render(); if (v === 'fan') fitAll(); else centerOn(focus);
   toast(`Вигляд: ${VIEWS[v][0]}`);
 }
 $('#zView').onclick = e => { e.stopPropagation(); $('#vMenu').hidden ? openViewMenu() : closeViewMenu(); };
@@ -2102,6 +2164,7 @@ function renderForm(p) {
     const wasNew = editNew; editing = false; editNew = false; render();
     if ((!L || !L.pos.has(p.id)) && wasNew && editBase && P[editBase]) { pushView(); focus = editBase; render(); }
     if (!L || !L.pos.has(p.id)) { pushView(); focus = p.id; render(); }
+    if (wasNew && (LAYOUT[vkey()] || {})[p.id]) saveLayout();   // зсув нового родича (поруч із тим, від кого додали) — запамʼятати
     renderPanel(); centerOn(p.id); toast(wasNew && parentStub ? 'Додано. Також зʼявився «Батько» — впишіть його імʼя, коли знатимете' : wasNew ? 'Людину додано' : 'Зміни збережено'); parentStub = null;
   };
 }
@@ -2164,6 +2227,8 @@ async function addRel(kind) {
     np.father = b.father; np.mother = b.mother; np.surname = b.surname;
   }
   P[id] = np; editBase = b.id; editKind = kind; selected = id; editing = true; editNew = true;
+  // людину, від якої додаємо, переставляли мишкою — новий родич стає поруч із нею (з тим самим зсувом), а не на старому місці
+  const lv = LAYOUT[vkey()]; if (lv && lv[b.id]) { lv[id] = lv[b.id].slice(); if (parentStub) lv[parentStub] = lv[b.id].slice(); }
   render(); renderPanel();
 }
 
@@ -3061,7 +3126,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204160650';
+const BUILD = '20261204161500';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
