@@ -298,6 +298,18 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .mar-fs input[type=text],.mar-fs select{background:var(--card)}
 .now{display:inline-block;background:var(--accent);color:var(--accent-ink);border-radius:99px;padding:0 8px;font-size:calc(11.5px*var(--fs));font-weight:700;margin-right:4px}
 .mar-dates .yo{font-size:calc(12px*var(--fs))}
+/* позначка «потрібно перевірити» — спокійний світло-червоний, щоб не відволікав */
+:root{--chk:#F2B8B5;--chk-bg:#FDF1F0;--chk-ink:#9A3B36}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--chk:#B86A66;--chk-bg:rgba(184,106,102,.14);--chk-ink:#F2B8B5} }
+:root[data-theme="dark"]{--chk:#B86A66;--chk-bg:rgba(184,106,102,.14);--chk-ink:#F2B8B5}
+.chk-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--chk);flex:none}
+.node .chk{fill:var(--chk)}
+.chk-box{display:grid;gap:8px;padding:10px 12px;border-radius:12px;background:var(--chk-bg)}
+.chk-note{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--chk-bg);color:var(--chk-ink);font-size:calc(13.5px*var(--fs))}
+.chk-note .chk-dot{margin-top:5px}
+.chk-note b{display:block;font-weight:700}
+.chk-note span{display:block;color:var(--ink)}
+.m-count{margin-left:auto;color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
 .lbl-sm{font-size:calc(12.5px*var(--fs));font-weight:600;color:var(--muted)}
 .addrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .addrow .btn{justify-content:center;font-size:calc(13px*var(--fs))}
@@ -565,6 +577,7 @@ fieldset.fld{border:0;padding:0;margin:0}
             <button type="button" role="menuitem" class="m-item" data-m="btnDates"><svg class="i"><use href="#i-cal"/></svg>Дати<span class="dbadge" id="datesBadge2" hidden></span></button>
             <div class="m-sep"></div>
           </div>
+          <button type="button" role="menuitem" class="m-item" id="btnChecks"><span class="chk-dot" aria-hidden="true"></span>Потребують перевірки<span class="m-count" id="checksCount"></span></button>
           <button type="button" role="menuitem" class="m-item" id="btnJournal"><svg class="i"><use href="#i-clock"/></svg>Журнал змін</button>
           <button type="button" role="menuitem" class="m-item" id="btnAccess"><svg class="i"><use href="#i-key"/></svg>Доступи для родичів</button>
           <button type="button" role="menuitem" class="m-item" id="btnBackup"><svg class="i"><use href="#i-download"/></svg>Резервна копія</button>
@@ -636,7 +649,7 @@ let role = 'viewer', realRole = 'viewer', me = null, version = 0, undo = [], pre
 const can = () => role !== 'viewer' && !preview;   // «Як бачить» — лише перегляд, без змін
 
 function person(id, given, surname, sex, born, died, extra = {}) {
-  return Object.assign({ id, given: given || '', surname: surname || '', married: '', sex, born: String(born || ''), died: String(died || ''),
+  return Object.assign({ id, given: given || '', surname: surname || '', married: '', check: false, checkNote: '', sex, born: String(born || ''), died: String(died || ''),
     bplace: '', dplace: '', note: '', priv: false, father: null, mother: null, spouses: [], mar: {}, photos: [], main: -1 }, extra);
 }
 
@@ -694,7 +707,7 @@ function fromServer(d) {
   d.people = d.people.filter(r => ID_RE.test(r.id || '') && !(r.id in Object.prototype));
   d.people.forEach(r => {
     out[r.id] = person(r.id, r.given, r.surname, r.sex === 'f' ? 'f' : 'm', r.born, r.died,
-      { married: r.married || '', bplace: r.bplace || '', dplace: r.dplace || '', note: r.note || '', priv: r.priv === '1', father: r.father || null, mother: r.mother || null, _main: r.mainPhoto, updated: r.updated || '' });
+      { married: r.married || '', check: r.check === '1', checkNote: r.checkNote || '', bplace: r.bplace || '', dplace: r.dplace || '', note: r.note || '', priv: r.priv === '1', father: r.father || null, mother: r.mother || null, _main: r.mainPhoto, updated: r.updated || '' });
   });
   d.marriages.forEach(m => {
     if (!out[m.a] || !out[m.b]) return;
@@ -715,13 +728,13 @@ async function loadData(first) {
   const saved = store.get('rodovid-focus');
   if (!P[focus]) focus = (P[saved] && saved) || (P[me.start] && me.start) || Object.keys(P)[0] || null;
   if (selected && !P[selected]) { selected = null; panel.hidden = true; }
-  applyRoleUi(); render(); refreshDatesBadge();
+  applyRoleUi(); render(); refreshDatesBadge(); refreshChecks();
   if (selected && !editing) renderPanel();
   if (first) { hideGate(); requestAnimationFrame(() => focus && centerOn(focus, .85, true)); greetToday(); maybeInstallBar(); }
 }
 
 /* ---------- збереження: зміни шукаємо порівнянням «до» і «після» ---------- */
-const rowOf = p => ({ id: p.id, given: p.given, surname: p.surname, married: p.married || '', sex: p.sex, born: p.born, bplace: p.bplace, died: p.died, dplace: p.dplace,
+const rowOf = p => ({ id: p.id, given: p.given, surname: p.surname, married: p.married || '', check: !!p.check, checkNote: p.check ? (p.checkNote || '') : '', sex: p.sex, born: p.born, bplace: p.bplace, died: p.died, dplace: p.dplace,
   note: p.note, priv: !!p.priv, father: p.father || '', mother: p.mother || '', mainPhoto: ((p.photos || [])[p.main] || {}).id || '' });
 function marriagesOf(obj) {
   const m = {};
@@ -772,7 +785,7 @@ function log(text) {
   saving = job.then(r => {
     version = r.version;
     Object.keys(r.stamps || {}).forEach(id => { stampOf[id] = r.stamps[id]; if (P[id]) P[id].updated = r.stamps[id]; });
-    refreshDatesBadge();
+    refreshDatesBadge(); refreshChecks();
   })
     .catch(e => { fail(e); return loadData().catch(() => {}); });
   return saving;
@@ -1086,7 +1099,7 @@ function render() {
     nodes += `<g class="${cls}" data-id="${id}" transform="translate(${p.x},${p.y})" tabindex="0" role="button" aria-label="${esc(fullName(q))}, ${esc(yt)}">
       <rect class="card" width="${W}" height="${H}" rx="18"/>${av}
       ${nm}
-      <rect class="pill" x="84" y="${H - 30}" width="${pw}" height="18" rx="9"/><text class="yr" x="${84 + pw / 2}" y="${H - 17}" text-anchor="middle"${yf.fs !== 11.5 ? ` style="font-size:${yf.fs}px"` : ''}>${esc(yf.t)}</text>${cnt}${relChip}</g>`;
+      <rect class="pill" x="84" y="${H - 30}" width="${pw}" height="18" rx="9"/><text class="yr" x="${84 + pw / 2}" y="${H - 17}" text-anchor="middle"${yf.fs !== 11.5 ? ` style="font-size:${yf.fs}px"` : ''}>${esc(yf.t)}</text>${cnt}${relChip}${q.check && can() ? `<g class="chk-mark"><title>Потрібно перевірити${q.checkNote ? ': ' + esc(q.checkNote) : ''}</title><circle class="chk" cx="${W - 16}" cy="16" r="5.5"/></g>` : ''}</g>`;
   });
   /* Подружжя — просто лінія (сердечко прибрали на прохання Igor 04.12.2026). Цивільний шлюб — пунктир, розлучення — бліда переривчаста.
      По лінії можна клікнути (дані шлюбу) і на неї кидати пучок дітей чи картку — тому широка невидима зона й кружок під час наведення. */
@@ -1392,6 +1405,7 @@ function renderPanel() {
         ${p.id !== focus ? `<button class="btn primary" type="button" data-act="focus">${ic('tree')}Дерево навколо</button>` : ''}
         ${ed ? `<button class="btn" type="button" data-act="edit">${ic('edit')}Редагувати</button><button class="btn danger" type="button" data-act="del">${ic('trash')}Видалити</button>` : ''}
       </div>
+      ${p.check && can() ? `<div class="chk-note"><span class="chk-dot" aria-hidden="true"></span><div><b>Потрібно перевірити</b>${p.checkNote ? `<span>${esc(p.checkNote)}</span>` : ''}</div></div>` : ''}
       ${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}
       <section class="sec">
         <h3>Альбом <span>${albumOf(p.id).length} фото</span></h3>
@@ -1519,10 +1533,14 @@ function renderForm(p) {
         <div class="fld"><label for="nm-kind">Стосунки</label><select id="nm-kind">${KIND_OPTS('')}</select></div>
         <div class="fld"><label for="nm-end">Як завершився</label><select id="nm-end">${END_OPTS('')}</select></div>${spouseKidsHtml()}</fieldset>` : ''}
       <label class="check" for="f-priv"><input type="checkbox" id="f-priv" ${p.priv ? 'checked' : ''}> Приховати дати, місця й примітку від тих, хто лише переглядає</label>
+      <div class="chk-box"><label class="check" for="f-check"><input type="checkbox" id="f-check" ${p.check ? 'checked' : ''}> <span class="chk-dot" aria-hidden="true"></span> Потрібно перевірити або доповнити</label>
+        <div class="fld" id="f-check-wrap" ${p.check ? '' : 'hidden'}><label for="f-checkNote">Що саме уточнити</label><input type="text" id="f-checkNote" maxlength="300" value="${esc(p.checkNote || '')}" placeholder="напр. «перевірити дату народження в метриці»"></div>
+        <span class="hint" style="margin:0">Бачать лише ті, хто може редагувати. Знайти всі такі картки — меню → «Потребують перевірки».</span></div>
       <div class="actions" style="justify-content:flex-start"><button class="btn primary" type="submit">Зберегти</button><button class="btn" type="button" data-act="cancel">Скасувати</button></div>
     </form>
   </div></div>`;
   const g = $('#f-given'); g.focus();
+  $('#f-check').onchange = () => { $('#f-check-wrap').hidden = !$('#f-check').checked; if ($('#f-check').checked) $('#f-checkNote').focus(); };
   ['born', 'died', 'nmfrom', 'nmto'].forEach(k => { if ($('#f-' + k)) wireDate(k); });
   $('#editForm').onsubmit = e => {
     e.preventDefault();
@@ -1537,7 +1555,7 @@ function renderForm(p) {
     const sur = val('#f-surname'), mar = val('#f-married'), w = given.split(' ');
     if (w.length > 1 && [sur, mar].some(x => x && w[0].toLowerCase() === x.toLowerCase())) given = w.slice(1).join(' ');
     Object.assign(p, { given, surname: sur, married: mar, sex: $('#f-sex-f').checked ? 'f' : 'm',
-      born: val('#f-born'), bplace: val('#f-bplace'), died: val('#f-died'), dplace: val('#f-dplace'), note: $('#f-note').value.trim(), priv: $('#f-priv').checked });
+      born: val('#f-born'), bplace: val('#f-bplace'), died: val('#f-died'), dplace: val('#f-dplace'), note: $('#f-note').value.trim(), priv: $('#f-priv').checked, check: $('#f-check').checked, checkNote: $('#f-check').checked ? $('#f-checkNote').value.trim() : '' });
     if (editNew && editKind === 'spouse' && P[editBase]) {
       setMar(editBase, p.id, { from: val('#f-nmfrom'), to: val('#f-nmto'), end: $('#nm-end').value, kind: $('#nm-kind').value });
       const role = P[editBase].sex === 'f' ? 'father' : 'mother';
@@ -2327,6 +2345,20 @@ function greetToday() {
   toast(`Сьогодні: ${who} — ${x.text.toLowerCase()}${today.length > 1 ? ` (і ще ${today.length - 1})` : ''}`, 8000);
 }
 $('#btnDates').onclick = openDates;
+/* «Потребують перевірки»: усі картки з позначкою — пройти по черзі. */
+const checkList = () => Object.values(P).filter(q => q.check).sort((a, b) => fullName(a).localeCompare(fullName(b), 'uk'));
+function refreshChecks() { const n = can() ? checkList().length : 0; $('#btnChecks').hidden = !can(); $('#checksCount').textContent = n ? n : ''; }
+function openChecks() {
+  const list = checkList();
+  const ov = openModal(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="cT">
+    <header><h2 id="cT">Потребують перевірки</h2><button class="x" type="button" id="cX" aria-label="Закрити">${ic('x')}</button></header>
+    <div class="body">${list.length ? `<div class="dates">${list.map(q => `<div class="date-row"><div class="what"><div class="v">${chip(q.id)}</div>${q.checkNote ? `<small>${esc(q.checkNote)}</small>` : ''}</div></div>`).join('')}</div>`
+      : '<p class="empty">Позначених карток немає. Позначка ставиться в редагуванні картки: «Потрібно перевірити або доповнити».</p>'}</div></div>`);
+  $('#cX').onclick = () => closeModal(); $('#cX').focus();
+  ov.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+  ov.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { closeModal(); select(g.dataset.go); } });
+}
+$('#btnChecks').onclick = openChecks;
 
 /* ---------- значок на головному екрані ---------- */
 const UA = navigator.userAgent;
@@ -2450,7 +2482,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204100857';
+const BUILD = '20261204102327';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
