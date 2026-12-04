@@ -951,7 +951,13 @@ $('#emptyAdd').onclick = () => {
 };
 function setFocus(id) { focus = id; store.set('rodovid-focus', id); render(); centerOn(id); if (selected) renderPanel(); }
 function select(id) {
-  if (editing && editNew && selected && selected !== id) cancelEdit();
+  // відкрита форма й клік по іншій людині: спершу зберігаємо введене (так не губиться ні нова людина, ні батько-заготовка);
+  // якщо зберегти не можна (немає імені, неправильна дата) — лишаємось у формі з підказкою
+  if (editing && selected !== id) {
+    const f = $('#editForm');
+    if (f) { f.requestSubmit(); if (editing) return; }
+  }
+  if (!P[id]) return;
   editing = false; selected = id; render(); renderPanel();
   if (!centerOn(id)) setFocus(id);
 }
