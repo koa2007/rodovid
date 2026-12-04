@@ -828,7 +828,7 @@ function layout() {
     else { ox = xs[0] + W / 2; oy = y + H; }
     d += curve(ox, oy, cx, c.y);
     // дядьки й тітки: інші діти бабусі й дідуся — поруч із татом (ліворуч) чи мамою (праворуч), кожен зі своїм подружжям
-    if (depth === 0) {
+    if (depth <= 2) {
       const sibs = Object.values(P).filter(k => k.id !== id && !pos.has(k.id) && (ps.includes(k.father) || ps.includes(k.mother))).sort(byBorn);
       if (sibs.length) {
         const row = [...pos.values()].filter(q => q.gen === c.gen);
@@ -2286,7 +2286,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204091538';
+const BUILD = '20261204091701';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
