@@ -533,7 +533,7 @@ fieldset.fld{border:0;padding:0;margin:0}
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script>
 (() => {
-const W = 252, H = 96, GX = 30, SG = 34, GY = 92;
+const W = 272, H = 96, GX = 30, SG = 34, GY = 92;
 /* Адреса «охоронця» (Google Apps Script) і ключ кнопки «Увійти через Google».
    Обидва значення публічні: захищає не адреса, а перевірка ключа на сервері. */
 const API_URL = 'https://script.google.com/macros/s/AKfycbx1Szq4JGu7_4rCz1Le7-p-kDBi3ZeeogSmIXOCzxdg7Iw25-OwizoewCl6dPfH3JAeQA/exec';
@@ -819,6 +819,9 @@ function layout() {
 
 /* Імʼя, по батькові й прізвище — окремими рядками; задовгий рядок зменшується, щоб влізти цілком (до 10 px), і лише потім обрізається. */
 const _mc = document.createElement('canvas').getContext('2d');
+function measure(text, weight, size) {
+  _mc.font = `${weight} ${size}px ${getComputedStyle(document.body).getPropertyValue('--font') || 'sans-serif'}`; return _mc.measureText(text).width;
+}
 function fitLine(text, weight, size, maxW) {
   const fam = getComputedStyle(document.body).getPropertyValue('--font') || 'sans-serif';
   let fs = size;
@@ -841,11 +844,21 @@ function nameLines(q) {
     return `<text class="${cls}" x="84" y="${ys[i]}"${f.fs !== sz ? ` style="font-size:${f.fs}px"` : ''}>${esc(f.t)}</text>`; }).join('');
 }
 function trim(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+/* Повних років: за повними датами — точно (день народження вже був чи ні), інакше — різниця років. */
+function ageOf(p) {
+  const b = parseFull(p.born), by = yr(p.born); if (!by) return null;
+  const now = new Date(), d = p.died ? parseFull(p.died) : { d: now.getDate(), m: now.getMonth() + 1, y: now.getFullYear() };
+  const dy = p.died ? yr(p.died) : now.getFullYear(); if (!dy) return null;
+  let a = dy - by;
+  if (b && d && (d.m < b.m || (d.m === b.m && d.d < b.d))) a--;
+  return a >= 0 && (p.died || a <= 110) ? a : null;
+}
+/* Картка: «21.12.1956» або «21.12.1956 – 11.01.2006 (49)» */
 function years(p) {
   if (p.priv && role === 'viewer') return 'дати приховано';
-  if (p.born && p.died) return `${yr(p.born) || p.born} – ${yr(p.died) || p.died}`;
-  if (p.born) return 'нар. ' + (yr(p.born) || p.born);
-  if (p.died) return 'пом. ' + (yr(p.died) || p.died);
+  if (p.born && p.died) { const a = ageOf(p); return `${p.born} – ${p.died}${a != null ? ` (${a})` : ''}`; }
+  if (p.born) return p.born;
+  if (p.died) return '? – ' + p.died;
   return 'дати невідомі';
 }
 
@@ -874,15 +887,15 @@ function render() {
     const av = `<g transform="translate(0,4)"><circle cx="44" cy="42" r="29" fill="url(#${g})"/><circle cx="44" cy="42" r="26" fill="var(--card)"/>` + (ph
       ? `<image href="${ph.thumb || ph.mini}" x="20" y="18" width="48" height="48" preserveAspectRatio="xMidYMid slice" clip-path="url(#cc)"/>`
       : `<circle class="ini" cx="44" cy="42" r="24"/><text class="initx" x="44" y="48" text-anchor="middle">${esc(initials(q))}</text>`) + '</g>';
-    const yt = years(q); const pw = Math.max(64, yt.length * 6.6 + 16);
+    const yt = years(q), yf = fitLine(yt, 600, 11.5, W - 84 - 12 - 16), pw = Math.max(64, Math.ceil(measure(yf.t, 600, yf.fs)) + 16);
     const nAlb = albumOf(id).length;
     const cnt = nAlb
-      ? `<g transform="translate(${W - 12},${H - 21})"><rect class="cnt-bg" x="-48" y="-9" width="48" height="18" rx="9"/><text class="cnt" x="-24" y="4" text-anchor="middle">${nAlb} фото</text></g>` : '';
+      ? `<g transform="translate(66,74)"><title>${nAlb} фото в альбомі</title><circle class="cnt-bg" r="10"/><text class="cnt" y="3.5" text-anchor="middle">${nAlb > 99 ? '99+' : nAlb}</text></g>` : '';
     const nm = nameLines(q);
     nodes += `<g class="${cls}" data-id="${id}" transform="translate(${p.x},${p.y})" tabindex="0" role="button" aria-label="${esc(fullName(q))}, ${esc(yt)}">
       <rect class="card" width="${W}" height="${H}" rx="18"/>${av}
       ${nm}
-      <rect class="pill" x="84" y="${H - 30}" width="${pw}" height="18" rx="9"/><text class="yr" x="${84 + pw / 2}" y="${H - 17}" text-anchor="middle">${esc(yt)}</text>${cnt}</g>`;
+      <rect class="pill" x="84" y="${H - 30}" width="${pw}" height="18" rx="9"/><text class="yr" x="${84 + pw / 2}" y="${H - 17}" text-anchor="middle"${yf.fs !== 11.5 ? ` style="font-size:${yf.fs}px"` : ''}>${esc(yf.t)}</text>${cnt}</g>`;
   });
   const hearts = L.hearts.map(h => {
     const div = h.m.end === 'divorce', y1 = yr(h.m.from);
@@ -1127,7 +1140,7 @@ function renderPanel() {
   const ph = p.photos[p.main];
   const b = yr(p.born), d = yr(p.died);
   const now = new Date().getFullYear();
-  const yrs = b && d ? d - b : b && !p.died && now - b <= 110 ? now - b : null;
+  const yrs = ageOf(p);
   const span = p.born && p.died ? `${esc(p.born)} – ${esc(p.died)}` : p.born ? 'нар. ' + esc(p.born) : p.died ? `? – ${esc(p.died)}` : '';
   const lifeLine = hide ? '<span>Дати приховано</span>' : span ? span + (yrs != null ? ` <span>(${yrs} ${plural(yrs)})</span>` : '') : '<span>Дати невідомі</span>';
   const places = !hide && (p.bplace || p.dplace) ? `<div class="places">${p.bplace ? `<div>Місце народження: <b>${esc(p.bplace)}</b></div>` : ''}${p.dplace ? `<div>Місце смерті: <b>${esc(p.dplace)}</b></div>` : ''}</div>` : '';
@@ -1149,7 +1162,7 @@ function renderPanel() {
     <div class="p-head">
       <div class="portrait ${p.sex}"><div class="in">${ph ? `<img src="${ph.mini}" data-fid="${ph.fileId}" alt="Головне фото: ${esc(fullName(p))}">` : esc(initials(p))}</div></div>
       <h2 class="p-name">${esc(p.given || 'Без імені')}</h2>
-      <div class="p-sur">${esc(p.surname)}</div>
+      <div class="p-sur">${esc(surOf(p))}</div>
       <div class="facts">${facts}</div>
     </div>
     <div class="p-body">
@@ -2124,7 +2137,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204083335';
+const BUILD = '20261204083609';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
