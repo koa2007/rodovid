@@ -238,6 +238,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .mar-fs{display:grid;gap:10px;padding:12px;border-radius:14px;background:var(--soft)}
 .mar-fs legend{float:left;width:100%;margin-bottom:2px}
 .mar-fs input[type=text],.mar-fs select{background:var(--card)}
+.lbl-sm{font-size:calc(12.5px*var(--fs));font-weight:600;color:var(--muted)}
 .addrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .addrow .btn{justify-content:center;font-size:calc(13px*var(--fs))}
 
@@ -1116,6 +1117,27 @@ function checkDates() {
   if (r.born && r.died && (r.born.yo || r.died.yo ? r.died.y < r.born.y : r.died.t < r.born.t)) return fail('died', 'Дата смерті раніше за дату народження');
   return true;
 }
+/* Нова дружина / новий чоловік: діти цієї людини, у яких другого з батьків ще немає, — галочками «це і її (його) діти».
+   Якщо шлюб перший — галочки стоять одразу (найчастіший випадок), інакше людина вирішує сама. */
+function orphanKids(baseId) {
+  const b = P[baseId]; if (!b) return [];
+  const other = b.sex === 'f' ? 'father' : 'mother';
+  return kidsOf(baseId).filter(k => !P[k[other]]);
+}
+function spouseKidsHtml() {
+  const ks = orphanKids(editBase); if (!ks.length) return '';
+  const on = spousesOf(editBase).length <= 1;
+  return `<div class="fld"><span class="lbl-sm">Спільні діти</span>${ks.map(k =>
+    `<label class="check" for="sk-${k.id}"><input type="checkbox" id="sk-${k.id}" data-sk="${k.id}" ${on ? 'checked' : ''}> ${esc(fullName(k))}</label>`).join('')}</div>`;
+}
+/* Вікно шлюбу: діти одного з подружжя без другого з батьків — галочка «спільна дитина» (за замовчуванням не стоїть:
+   дитина може бути від іншого шлюбу). */
+function marKidsHtml(a, b) {
+  const rows = [];
+  [[a, b], [b, a]].forEach(([x, y]) => orphanKids(x).forEach(k => rows.push(
+    `<label class="check" for="mk-${k.id}"><input type="checkbox" id="mk-${k.id}" data-mk="${k.id}|${P[x].sex === 'f' ? 'father' : 'mother'}|${y}"> ${esc(fullName(k))}</label>`)));
+  return rows.length ? `<div class="fld"><span class="lbl-sm">Позначте спільних дітей цього шлюбу</span>${rows.join('')}</div>` : '';
+}
 function renderForm(p) {
   panel.innerHTML = `<button class="closep" type="button" data-act="cancel" aria-label="Скасувати">${ic('x')}</button>
   <div class="panel-scroll"><div class="form-wrap">
@@ -1134,7 +1156,7 @@ function renderForm(p) {
       ${editNew && editKind === 'spouse' && P[editBase] ? `<fieldset class="fld mar-fs"><legend>Шлюб з: ${esc(fullName(P[editBase]))}</legend>
         <div class="two"><div class="fld"><label for="nm-from">Рік одруження</label><input type="text" id="nm-from" placeholder="напр. 1962"></div>
         <div class="fld"><label for="nm-to">Рік завершення</label><input type="text" id="nm-to" placeholder="порожньо, якщо разом"></div></div>
-        <div class="fld"><label for="nm-end">Як завершився</label><select id="nm-end">${END_OPTS('')}</select></div></fieldset>` : ''}
+        <div class="fld"><label for="nm-end">Як завершився</label><select id="nm-end">${END_OPTS('')}</select></div>${spouseKidsHtml()}</fieldset>` : ''}
       <label class="check" for="f-priv"><input type="checkbox" id="f-priv" ${p.priv ? 'checked' : ''}> Приховати дати, місця й примітку від тих, хто лише переглядає</label>
       <div class="actions" style="justify-content:flex-start"><button class="btn primary" type="submit">Зберегти</button><button class="btn" type="button" data-act="cancel">Скасувати</button></div>
     </form>
@@ -1154,7 +1176,11 @@ function renderForm(p) {
     if (sur && w.length > 1 && w[0].toLowerCase() === sur.toLowerCase()) given = w.slice(1).join(' ');
     Object.assign(p, { given, surname: sur, sex: $('#f-sex-f').checked ? 'f' : 'm',
       born: val('#f-born'), bplace: val('#f-bplace'), died: val('#f-died'), dplace: val('#f-dplace'), note: $('#f-note').value.trim(), priv: $('#f-priv').checked });
-    if (editNew && editKind === 'spouse' && P[editBase]) setMar(editBase, p.id, { from: val('#nm-from'), to: val('#nm-to'), end: $('#nm-end').value });
+    if (editNew && editKind === 'spouse' && P[editBase]) {
+      setMar(editBase, p.id, { from: val('#nm-from'), to: val('#nm-to'), end: $('#nm-end').value });
+      const role = P[editBase].sex === 'f' ? 'father' : 'mother';
+      document.querySelectorAll('[data-sk]').forEach(c => { const k = P[c.dataset.sk]; if (c.checked && k && !P[k[role]]) k[role] = p.id; });
+    }
     log((editNew ? 'Додано: ' : 'Змінено: ') + fullName(p) + (editNew && parentStub ? ' (і батька-заготовку)' : ''));
     const wasNew = editNew; editing = false; editNew = false; render();
     if ((!L || !L.pos.has(p.id)) && wasNew && editBase && P[editBase]) { focus = editBase; render(); }
@@ -1401,7 +1427,7 @@ function openMarriage(a, b) {
     <div class="body"><div class="pair">${chip(a)}<span class="amp">і</span>${chip(b)}</div>
       ${ed ? `<div class="two"><div class="fld"><label for="m-from">Рік одруження</label><input type="text" id="m-from" value="${esc(m.from || '')}" placeholder="напр. 1962"></div>
         <div class="fld"><label for="m-to">Рік завершення</label><input type="text" id="m-to" value="${esc(m.to || '')}" placeholder="порожньо, якщо разом"></div></div>
-        <div class="fld"><label for="m-end">Як завершився</label><select id="m-end">${END_OPTS(m.end)}</select></div>`
+        <div class="fld"><label for="m-end">Як завершився</label><select id="m-end">${END_OPTS(m.end)}</select></div>${marKidsHtml(a, b)}`
       : `<p class="empty">${esc(marText(a, b) || 'Дати шлюбу не вказані')}</p>`}</div>
     ${ed ? '<footer><button class="btn" type="button" id="mNo">Скасувати</button><button class="btn primary" type="button" id="mOk">Зберегти</button></footer>' : ''}</div>`);
   const close = () => closeModal();
@@ -1412,6 +1438,7 @@ function openMarriage(a, b) {
     $('#mNo').onclick = close;
     $('#mOk').onclick = () => {
       snap(); setMar(a, b, { from: $('#m-from').value.trim(), to: $('#m-to').value.trim(), end: $('#m-end').value });
+      document.querySelectorAll('[data-mk]').forEach(c => { if (!c.checked) return; const [kid, role, par] = c.dataset.mk.split('|'); if (P[kid] && !P[P[kid][role]]) P[kid][role] = par; });
       log(`Змінено дані шлюбу: ${fullName(P[a])} і ${fullName(P[b])}`); closeModal(); render(); renderPanel(); toast('Дані шлюбу збережено');
     };
   }
@@ -1974,7 +2001,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204082400';
+const BUILD = '20261204082803';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
