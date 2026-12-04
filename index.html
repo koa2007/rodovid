@@ -339,6 +339,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .ta-ghost{opacity:.4}.ta-ghost rect:first-child{stroke-dasharray:4 3}
 .ta-target rect:first-child{stroke:var(--accent);stroke-width:2.4}
 .ta-line{fill:none;stroke:var(--muted);stroke-width:1.6}
+.ta-hl{fill:none;stroke:var(--accent);stroke-width:3.2}
 .ta-arrow{fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:5 4}
 .ta-head{fill:var(--accent)}
 .ta-dot{fill:var(--card);stroke:var(--accent);stroke-width:2.2}
@@ -2682,7 +2683,8 @@ const TOUR = [
     art: () => TA.card(30, 70, '', 'ta-ghost') + TA.arrow('M126 90C170 90 180 50 214 46') + TA.card(212, 26) },
   { edit: true, h: 'Батьки й діти',
     t: 'Під лінією батьків є кружок — потягніть його на лінію між двома людьми, і діти стануть спільними для цієї пари. Наведіть мишу на лінію «батьки → дитина»: за кружки на її кінцях лінію можна перечепити до іншої людини або відʼєднати.',
-    art: () => TA.card(30, 20) + TA.card(158, 20) + `<path class="ta-line" d="M122 40H158"/>` + TA.card(94, 100) + `<path class="ta-line" d="M140 40C140 70 140 80 140 100"/>` + TA.dot(140, 66) + TA.arrow('M150 72C200 90 230 100 246 96') + TA.card(240, 82, '', 'ta-target') },
+    // дитина привʼязана лише до батька; кружок під батьком тягнемо на лінію між батьком і матірʼю
+    art: () => TA.card(24, 20) + TA.card(224, 20) + `<path class="ta-hl" d="M116 40H224"/>` + TA.card(124, 100) + `<path class="ta-line" d="M70 60C70 85 170 75 170 100"/>` + TA.dot(70, 76) + TA.arrow('M80 80C120 90 150 70 166 48') },
   { edit: true, h: 'Подружжя',
     t: 'Клік по лінії між подружжям — дати шлюбу, «Цивільний шлюб», як завершився. Кінець цієї лінії можна потягнути на іншу людину (шлюб буде з нею) або на вільне місце (прибрати шлюб). Картку дружини чи чоловіка можна поставити ліворуч або праворуч.',
     art: () => TA.card(30, 40) + TA.card(170, 40) + `<path class="ta-line" d="M122 60H170"/>` + TA.dot(160, 60) + TA.arrow('M164 70C190 110 230 118 250 112') + TA.card(234, 104, '', 'ta-target') },
@@ -2829,7 +2831,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204115532';
+const BUILD = '20261204115727';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
