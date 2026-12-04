@@ -123,6 +123,13 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .heart{fill:var(--card);stroke:var(--line);stroke-width:1.5}
 .heart-in{fill:var(--f1)}
 .mar{cursor:pointer;outline:none}
+.bundle{cursor:grab}
+.bundle .b-hit{fill:transparent}
+.bundle .b-dot{fill:var(--card);stroke:var(--accent);stroke-width:2}
+.bundle .b-ic{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.bundle:hover .b-dot{fill:var(--accent-soft)}
+.b-ghost{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-dasharray:6 5;pointer-events:none}
+.mar.drop .heart{stroke:var(--accent);stroke-width:3;fill:var(--accent-soft)}
 .mar:hover .heart,.mar:focus-visible .heart{stroke:var(--accent);stroke-width:2}
 .myr{font-weight:700;font-size:10.5px;fill:var(--muted);font-variant-numeric:tabular-nums}
 .mar.div .heart-in{fill:var(--muted)}
@@ -726,7 +733,7 @@ function siblingsOf(id) {
 /* ---------- layout: focus's parents' family below, ancestors above ---------- */
 function curve(x1, y1, x2, y2) { const k = (y2 - y1) * .55; return `M${x1} ${y1}C${x1} ${y1 + k} ${x2} ${y2 - k} ${x2} ${y2}`; }
 function layout() {
-  const pos = new Map(); let d = '', dc = ''; const hearts = [];
+  const pos = new Map(); let d = '', dc = ''; const hearts = [], bundles = [];
   const f = P[focus];
   let root = f, rootGen = 0;
   if (f.father && P[f.father]) { root = P[f.father]; rootGen = -1; }
@@ -762,6 +769,8 @@ function layout() {
     let x = left + (w - groupsW(gs, depth)) / 2;
     gs.forEach(g => {
       const [ox, oy] = origin.get(g.other) || origin.get(null);
+      // діти з одним відомим із батьків у людини з подружжям — «пучок», який можна перетягнути на сердечко
+      if (!g.other && spousesSorted(id).length) bundles.push({ x: ox, y: oy + 14, pid: id, kids: g.kids.map(k => k.id) });
       g.kids.forEach(k => { placeDesc(k.id, x, gen + 1, depth + 1); const pk = pos.get(k.id); if (pk) d += curve(ox, oy, pk.x + W / 2, pk.y); x += dW(k.id, depth + 1) + GX; });
       x += GG - GX;
     });
@@ -797,7 +806,7 @@ function layout() {
   } else { placeAnc(root.id, 'center', 0, 0); if (rb) placeAnc(otherId, 'center', 0, 0); }
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   pos.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x + W); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y + H); });
-  return { pos, d, dc, hearts, minX, maxX, minY, maxY };
+  return { pos, d, dc, hearts, bundles, minX, maxX, minY, maxY };
 }
 
 /* Імʼя, по батькові й прізвище — окремими рядками; задовгий рядок зменшується, щоб влізти цілком (до 10 px), і лише потім обрізається. */
@@ -872,7 +881,9 @@ function render() {
     return `<g class="mar${div ? ' div' : ''}" data-mar="${h.a}|${h.b}" transform="translate(${h.x},${h.y})" tabindex="0" role="button" aria-label="Шлюб: ${esc(fullName(P[h.a]))} і ${esc(fullName(P[h.b]))}">
       ${y1 ? `<text class="myr" y="-16" text-anchor="middle">${y1}</text>` : ''}<circle class="heart" r="10"/><path class="heart-in" d="${HEART}"/>${div ? '<path class="crack" d="M-.5 -3L1 -.5L-1 1.2L.5 3.2"/>' : ''}</g>`;
   }).join('');
-  vp.innerHTML = `<g class="edges"><path d="${L.d}"/><path class="couple" d="${L.dc}"/></g>${hearts}<g>${nodes}</g>`;
+  const bundles = can() ? L.bundles.map(b => `<g class="bundle" data-bundle="${b.pid}|${b.kids.join(',')}" transform="translate(${b.x},${b.y})" role="img" aria-label="Перетягніть на сердечко, щоб діти стали спільними для пари">
+      <title>Перетягніть на сердечко між батьками — діти стануть спільними для пари</title><circle class="b-hit" r="16"/><circle class="b-dot" r="8"/><path class="b-ic" d="M-3.5 -1.5L0 -5L3.5 -1.5M-3.5 1.5L0 5L3.5 1.5"/></g>`).join('') : '';
+  vp.innerHTML = `<g class="edges"><path d="${L.d}"/><path class="couple" d="${L.dc}"/></g>${hearts}<g>${nodes}</g>${bundles}<path class="b-ghost" id="bGhost" d=""/>`;
 }
 
 /* ---------- viewport: pan / zoom ---------- */
@@ -912,6 +923,45 @@ function zoomAt(cx, cy, k) {
 }
 svg.addEventListener('wheel', e => { e.preventDefault(); cancelAnimationFrame(anim); zoomAt(e.clientX, e.clientY, V.k * Math.exp(-e.deltaY * .0015)); }, { passive: false });
 const pts = new Map(); let pan = null, pinch = null, moved = false, downNode = null, downMar = null, lastTap = { id: null, t: 0 };
+/* Перетягування «пучка» дітей на сердечко шлюбу: діти отримують другого з батьків. */
+let bdrag = null;
+const worldOf = e => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left - V.x) / V.k, (e.clientY - r.top - V.y) / V.k]; };
+const marAt = e => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.closest && el.closest('.mar'); };
+svg.addEventListener('pointerdown', e => {
+  const bh = e.target.closest && e.target.closest('.bundle');
+  if (bh && can() && !editing) {
+    e.stopImmediatePropagation(); cancelAnimationFrame(anim); svg.setPointerCapture(e.pointerId);
+    const [pid, kids] = bh.dataset.bundle.split('|'); const t = bh.getAttribute('transform').match(/[-\d.]+/g).map(Number);
+    bdrag = { id: e.pointerId, pid, kids: kids.split(','), x0: t[0], y0: t[1], moved: false, over: null };
+    return;
+  }
+}, true);
+svg.addEventListener('pointermove', e => {
+  if (!bdrag || e.pointerId !== bdrag.id) return;
+  e.stopImmediatePropagation();
+  const [wx, wy] = worldOf(e); bdrag.moved = true;
+  $('#bGhost').setAttribute('d', `M${bdrag.x0} ${bdrag.y0}L${wx} ${wy}`);
+  const m = marAt(e), ok = m && m.dataset.mar.split('|').includes(bdrag.pid) ? m : null;
+  if (bdrag.over !== ok) { if (bdrag.over) bdrag.over.classList.remove('drop'); if (ok) ok.classList.add('drop'); bdrag.over = ok; }
+}, true);
+function endBundle(e) {
+  if (!bdrag || e.pointerId !== bdrag.id) return;
+  e.stopImmediatePropagation();
+  const b = bdrag; bdrag = null; $('#bGhost').setAttribute('d', '');
+  if (b.over) b.over.classList.remove('drop');
+  if (e.type === 'pointercancel') return;
+  const m = marAt(e);
+  if (!m) { if (!b.moved) toast('Перетягніть кружок на сердечко між батьками — діти стануть спільними для пари'); return; }
+  const [a, c] = m.dataset.mar.split('|');
+  if (a !== b.pid && c !== b.pid) { toast('Тягніть на сердечко біля цієї ж людини'); return; }
+  const other = a === b.pid ? c : a, role = P[b.pid].sex === 'f' ? 'father' : 'mother';
+  const kids = b.kids.filter(k => P[k] && !P[P[k][role]]); if (!kids.length) return;
+  snap(); kids.forEach(k => { P[k][role] = other; });
+  const who = kids.map(k => fullName(P[k])).join(', ');
+  log(`Спільні діти: ${fullName(P[b.pid])} і ${fullName(P[other])} — ${who}`); render(); if (selected) renderPanel();
+  toast(`Тепер ${kids.length > 1 ? 'спільні діти' : 'спільна дитина'} пари: ${who}`);
+}
+svg.addEventListener('pointerup', endBundle, true); svg.addEventListener('pointercancel', endBundle, true);
 svg.addEventListener('pointerdown', e => {
   cancelAnimationFrame(anim);
   svg.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -2001,7 +2051,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204082803';
+const BUILD = '20261204082923';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
