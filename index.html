@@ -3106,15 +3106,20 @@ new ResizeObserver(recenter).observe(svg);
 const topBar = $('.top');
 new ResizeObserver(() => document.documentElement.style.setProperty('--top-h', (topBar.getBoundingClientRect().bottom + 12) + 'px')).observe(topBar);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(recenter);
-/* Сторінка сама підтягує чужі зміни: раз на хвилину питає номер версії. */
+/* Сторінка сама підтягує чужі зміни: кожні 10 с (поки вкладка на екрані) і одразу, коли до неї повертаються.
+   Поки людина заповнює форму чи завантажує фото — не чіпаємо, зміни підтягнуться після. */
+let polling = false;
 async function poll() {
-  if (!me || preview || document.hidden || editing || uploading || lb || $('#modalRoot').innerHTML) return;
-  try { const r = await api('ping'); if (r.version !== version) await loadData(); } catch (e) {}
+  if (polling || !me || preview || document.hidden || editing || uploading || lb || $('#modalRoot').innerHTML) return;
+  polling = true;
+  try { const r = await api('ping'); if (r.version !== version) { await loadData(); toast('Дерево оновлено — є зміни від інших'); } } catch (e) {}
+  finally { polling = false; }
 }
-setInterval(poll, 60000);
+setInterval(poll, 10000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204170528';
+const BUILD = '20261204170827';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
