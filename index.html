@@ -1235,7 +1235,7 @@ function layout() {
 
 /* «Віяло предків»: людина внизу посередині, предки півколом над нею по поколіннях — батькова лінія ліворуч,
    материна праворуч. Порожній сектор — предок ще не внесений. Клік — картка людини, подвійний — віяло від неї. */
-const FAN_R0 = 170, FAN_RW = 170, FAN_MAX = 6;
+const FAN_R0 = 125, FAN_RW = 135, FAN_MAX = 6;
 function fanView() {
   const rings = [[focus]];
   for (let g = 1; g <= FAN_MAX; g++) {
@@ -1245,9 +1245,9 @@ function fanView() {
     rings.push(cur);
   }
   const G = rings.length - 1, pos = new Map(), pt = (r, a) => `${(r * Math.cos(a)).toFixed(1)} ${(r * Math.sin(a)).toFixed(1)}`;
-  const lines = (q, maxW, n) => {
-    const out = [[q.given || 'Без імені', 700, 15], [surOf(q) || '', 600, 13], [years(q) || '', 600, 12]].filter(l => l[0]).slice(0, n);
-    const gap = 17, top = -((out.length - 1) * gap) / 2;
+  const lines = (q, maxW, n, big) => {
+    const out = [[q.given || 'Без імені', 700, big ? 18 : 15], [surOf(q) || '', 600, big ? 15 : 13], [years(q) || '', 600, big ? 14 : 12]].filter(l => l[0]).slice(0, n);
+    const gap = big ? 21 : 17, top = -((out.length - 1) * gap) / 2;
     return out.map(([t, w, s], i) => { const f = fitLine(t, w, s, maxW); return `<text class="${i === 2 ? 'fw-y' : 'fw-t'}" y="${(top + i * gap + 4).toFixed(1)}" text-anchor="middle" style="font-size:${f.fs}px;font-weight:${w}">${esc(f.t)}</text>`; }).join('');
   };
   let html = '';
@@ -1261,16 +1261,16 @@ function fanView() {
       const q = P[id], cx = rm * Math.cos(am), cy = rm * Math.sin(am), deg = am * 180 / Math.PI;
       pos.set(id, { x: cx - W / 2, y: cy - H / 2 });
       const tang = g <= 2, wid = rm * (a2 - a1);
-      const rot = tang ? deg + 90 : (deg < 270 ? deg + 180 : deg), maxW = tang ? wid - 24 : FAN_RW - 22, nl = tang ? 3 : wid > 110 ? 3 : wid > 62 ? 2 : 1;
+      const rot = tang ? deg + 90 : (deg < 270 ? deg + 180 : deg), maxW = tang ? wid - 24 : FAN_RW - 18, nl = tang ? 3 : wid > 100 ? 3 : wid > 58 ? 2 : 1;
       html += `<g class="fw ${q.sex === 'f' ? 'f' : 'm'}${id === selected ? ' sel' : ''}" data-id="${id}" tabindex="0" role="button" aria-label="${esc(fullName(q))}, ${esc(years(q))}">
-        <path class="fw-b" d="${d}"/><path class="fw-c" d="${d}"/><g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${rot.toFixed(1)})">${lines(q, maxW, nl)}</g></g>`;
+        <path class="fw-b" d="${d}"/><path class="fw-c" d="${d}"/><g transform="translate(${cx.toFixed(1)},${cy.toFixed(1)}) rotate(${rot.toFixed(1)})">${lines(q, maxW, nl, tang)}</g></g>`;
     });
   }
   const f = P[focus];
   pos.set(focus, { x: -W / 2, y: -FAN_R0 / 2 - H / 2 });
   html += `<g class="fw me ${f.sex === 'f' ? 'f' : 'm'}${focus === selected ? ' sel' : ''}" data-id="${focus}" tabindex="0" role="button" aria-label="${esc(fullName(f))}">
     <path class="fw-b" d="M${-FAN_R0} 0A${FAN_R0} ${FAN_R0} 0 0 1 ${FAN_R0} 0Z"/><path class="fw-c" d="M${-FAN_R0} 0A${FAN_R0} ${FAN_R0} 0 0 1 ${FAN_R0} 0Z"/>
-    <g transform="translate(0,${-FAN_R0 * .42})">${lines(f, FAN_R0 * 1.5, 3)}</g></g>`;
+    <g transform="translate(0,${-FAN_R0 * .42})">${lines(f, FAN_R0 * 1.5, 3, true)}</g></g>`;
   const R = FAN_R0 + Math.max(G, 1) * FAN_RW;
   return { html, L: { pos, auto: new Map(), links: [], hearts: [], bundles: [], minX: -R, maxX: R, minY: -R, maxY: 10 } };
 }
@@ -3126,7 +3126,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204161500';
+const BUILD = '20261204161621';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
