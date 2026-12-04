@@ -927,7 +927,6 @@ function layout() {
     let x = align === 'left' ? bound - T : align === 'right' ? bound : cx - T / 2;
     const gen = c.gen - 1, y = gen * (H + GY), xs = [];
     ps.forEach(q => { const s = Math.max(W, pw(q, depth + 1)); const qx = x + s / 2 - W / 2; put(q, qx, gen); xs.push(qx); x += s + SG; });
-    ps.forEach(q => placeAnc(q, 'center', 0, depth + 1));
     let ox, oy;
     if (xs.length === 2) { ox = (xs[0] + W + xs[1]) / 2; oy = y + H / 2; hearts.push({ x: ox, y: y + H / 2, a: ps[0], b: ps[1], m: marOf(ps[0], ps[1]), d: `M${xs[0] + W} ${y + H / 2}H${xs[1]}` }); }
     else { ox = xs[0] + W / 2; oy = y + H; }
@@ -954,6 +953,8 @@ function layout() {
         });
       }
     }
+    // предків далі вгору — після своїх братів і сестер: так рідні стоять поруч, а двоюрідні — з краю (без перехрещених ліній)
+    ps.forEach(q => placeAnc(q, 'center', 0, depth + 1));
   }
   placeDesc(root.id, 0, rootGen, 0);
   const otherId = root.id === f.id ? spousesSorted(root.id)[0] : (root.id === f.father ? f.mother : f.father);
@@ -2496,7 +2497,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204105505';
+const BUILD = '20261204105647';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
