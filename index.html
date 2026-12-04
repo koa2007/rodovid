@@ -266,6 +266,26 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .portrait.f{background:linear-gradient(135deg,var(--f1),var(--f2))}
 .portrait .in{width:100%;height:100%;border-radius:50%;overflow:hidden;background:var(--soft);border:3px solid var(--card);box-sizing:border-box;display:grid;place-items:center;font-size:calc(30px*var(--fs));font-weight:700;color:var(--muted)}
 .portrait img{width:100%;height:100%;object-fit:cover;display:block}
+button.portrait{border:0;cursor:pointer;position:relative;display:block}
+button.portrait .pen{position:absolute;right:2px;bottom:2px;width:28px;height:28px;border-radius:50%;background:var(--card);color:var(--accent);display:grid;place-items:center;box-shadow:var(--sh-md)}
+button.portrait .pen .i{width:15px;height:15px}
+button.portrait:hover .pen,button.portrait:focus-visible .pen{background:var(--accent);color:var(--accent-ink)}
+button.portrait:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.av-body{justify-items:center}
+.av-stage{position:relative;width:280px;height:280px;border-radius:18px;overflow:hidden;background:var(--soft);cursor:grab;touch-action:none}
+.av-stage.grab{cursor:grabbing}
+.av-stage:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.av-stage canvas{width:280px;height:280px;display:block}
+.av-ring{position:absolute;inset:14px;border-radius:50%;box-shadow:0 0 0 400px rgba(14,18,32,.5);border:2px solid #fff;pointer-events:none}
+.av-empty{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--muted);font-weight:600;text-align:center;padding:30px}
+.av-zoom{display:flex;align-items:center;gap:10px;width:280px;color:var(--muted)}
+.av-zoom input{flex:1}
+.av-zoom .i{width:18px;height:18px}
+.av-src{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+.av-th{width:52px;height:52px;border-radius:12px;overflow:hidden;border:2px solid transparent;padding:0;background:var(--soft);cursor:pointer}
+.av-th img{width:100%;height:100%;object-fit:cover;display:block}
+.av-th:hover,.av-th:focus-visible,.av-th.on{border-color:var(--accent);outline:none}
+.modal footer .sp{flex:1}
 .p-name{font-size:calc(23px*var(--fs));font-weight:800;letter-spacing:-.02em;line-height:1.15;margin:12px 0 2px;text-wrap:balance}
 .p-sur{color:var(--muted);font-size:calc(15px*var(--fs));font-weight:500}
 .facts{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:12px}
@@ -779,7 +799,7 @@ function fromServer(d) {
   d.people = d.people.filter(r => ID_RE.test(r.id || '') && !(r.id in Object.prototype));
   d.people.forEach(r => {
     out[r.id] = person(r.id, r.given, r.surname, r.sex === 'f' ? 'f' : 'm', r.born, r.died,
-      { married: r.married || '', ord: r.ord || '', check: r.check === '1', checkNote: r.checkNote || '', bplace: r.bplace || '', dplace: r.dplace || '', note: r.note || '', priv: r.priv === '1', father: r.father || null, mother: r.mother || null, _main: r.mainPhoto, updated: r.updated || '' });
+      { married: r.married || '', ord: r.ord || '', check: r.check === '1', checkNote: r.checkNote || '', bplace: r.bplace || '', dplace: r.dplace || '', note: r.note || '', priv: r.priv === '1', father: r.father || null, mother: r.mother || null, _main: r.mainPhoto, updated: r.updated || '', avatar: /^\/9j\/[A-Za-z0-9+/=]*$/.test(r.avatar || '') ? r.avatar : '' });
   });
   d.marriages.forEach(m => {
     if (!out[m.a] || !out[m.b]) return;
@@ -1250,6 +1270,93 @@ function fanView() {
   return { html, L: { pos, auto: new Map(), links: [], hearts: [], bundles: [], minX: -R, maxX: R, minY: -R, maxY: 10 } };
 }
 
+/* Що показати в колі людини: фото профілю (обрізане людиною) або, поки його немає, головне фото альбому. */
+const avSrc = q => q.avatar ? 'data:image/jpeg;base64,' + q.avatar : (() => { const ph = q.photos && q.photos[q.main]; return ph ? (ph.thumb || ph.mini) : ''; })();
+/* Фото профілю: кругла рамка, фото рухаємо мишкою (пальцем, стрілками), наближаємо повзунком, колесом чи +/−.
+   Зберігаємо квадрат 192×192 (~10–15 КБ): його досить і для дерева, і для великого кола в картці. */
+const AV_BOX = 280, AV_OUT = 192, AV_PAD = 14;
+function openAvatar(id) {
+  const p = P[id]; if (!p || !can()) return;
+  let img = null, k = 1, ox = 0, oy = 0, busy = false;
+  const album = p.photos.filter(ph => ph.id && ph.fileId);
+  const ov = openModal(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="avT"><header><h2 id="avT">Фото профілю</h2></header>
+    <div class="body av-body">
+      <div class="av-stage" id="avStage" tabindex="0" aria-label="Фото в колі: стрілки — посунути, плюс і мінус — наблизити"><canvas id="avCv" width="${AV_BOX * 2}" height="${AV_BOX * 2}"></canvas><div class="av-ring"></div><p class="av-empty" id="avEmpty">Завантажте фото або оберіть з альбому</p></div>
+      <label class="av-zoom" for="avZ"><svg class="i"><use href="#i-minus"/></svg><input type="range" id="avZ" min="1" max="5" step="0.01" value="1" aria-label="Наблизити"><svg class="i"><use href="#i-plus"/></svg></label>
+      <p class="hint" style="margin:0;text-align:center">Перетягніть фото, щоб обличчя було в колі. Повзунок чи колесо миші — ближче або далі.</p>
+      <div class="av-src"><button class="btn" type="button" id="avUp"><svg class="i"><use href="#i-img"/></svg>Завантажити фото</button>${album.map(ph => `<button type="button" class="av-th" data-ph="${ph.id}" title="Взяти з альбому" aria-label="Взяти фото з альбому">${ph.thumb || ph.mini ? `<img src="${ph.thumb || ph.mini}" alt="">` : ''}</button>`).join('')}</div>
+      <input type="file" id="avFile" accept="image/*" hidden>
+    </div>
+    <footer>${p.avatar ? '<button class="btn danger" type="button" id="avDel">Прибрати фото профілю</button><span class="sp"></span>' : ''}<button class="btn" type="button" id="avNo">Скасувати</button><button class="btn primary" type="button" id="avOk" disabled>Зберегти</button></footer></div>`);
+  const cv = $('#avCv'), cx = cv.getContext('2d'), st = $('#avStage'), R = AV_BOX - AV_PAD * 2;
+  const base = () => img ? Math.max(R / img.width, R / img.height) : 1;   // фото покриває коло повністю
+  const clamp = () => {
+    if (!img) return;
+    const s = base() * k, mx = Math.max(0, (img.width * s - R) / 2), my = Math.max(0, (img.height * s - R) / 2);
+    ox = Math.max(-mx, Math.min(mx, ox)); oy = Math.max(-my, Math.min(my, oy));
+  };
+  // однаково малюємо і на екрані, і в підсумковий квадрат; size — розмір полотна, коло займає його без полів AV_PAD
+  const paint = (ctx, size, out) => {
+    const f = out ? size / R : size / AV_BOX, s = base() * k * f, c = size / 2;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(img, c + ox * f - img.width * s / 2, c + oy * f - img.height * s / 2, img.width * s, img.height * s);
+  };
+  const draw = () => { clamp(); cx.clearRect(0, 0, cv.width, cv.height); if (img) paint(cx, cv.width, false); $('#avEmpty').hidden = !!img; $('#avOk').disabled = !img; };
+  const setK = v => { k = Math.max(1, Math.min(5, v)); $('#avZ').value = k; draw(); };
+  const use = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => { img = im; k = 1; ox = 0; oy = 0; $('#avZ').value = 1; draw(); res(); }; im.onerror = rej; im.src = src; });
+  $('#avZ').oninput = e => setK(+e.target.value);
+  st.addEventListener('wheel', e => { e.preventDefault(); if (img) setK(k * Math.exp(-e.deltaY * .0015)); }, { passive: false });
+  let drag = null;
+  st.addEventListener('pointerdown', e => { if (!img) return; st.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, ox, oy }; st.classList.add('grab'); });
+  st.addEventListener('pointermove', e => { if (!drag) return; ox = drag.ox + e.clientX - drag.x; oy = drag.oy + e.clientY - drag.y; draw(); });
+  const up = () => { drag = null; st.classList.remove('grab'); };
+  st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+  st.addEventListener('keydown', e => {
+    if (!img) return;
+    const m = { ArrowLeft: [8, 0], ArrowRight: [-8, 0], ArrowUp: [0, 8], ArrowDown: [0, -8] }[e.key];
+    if (m) { e.preventDefault(); ox += m[0]; oy += m[1]; draw(); }
+    else if (e.key === '+' || e.key === '=') setK(k * 1.1);
+    else if (e.key === '-') setK(k / 1.1);
+  });
+  $('#avUp').onclick = () => $('#avFile').click();
+  $('#avFile').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    if (!f.type.startsWith('image/')) return toast('Це не фото. Підходять звичайні знімки з телефона чи компʼютера.');
+    ov.querySelectorAll('.av-th').forEach(x => x.classList.remove('on'));
+    const url = URL.createObjectURL(f);
+    use(url).catch(() => toast('Не вдалося відкрити це фото. Збережіть його як JPG і спробуйте ще раз.')).finally(() => URL.revokeObjectURL(url));
+  };
+  ov.querySelectorAll('[data-ph]').forEach(b => b.onclick = async () => {
+    if (busy) return; busy = true;
+    ov.querySelectorAll('.av-th').forEach(x => x.classList.toggle('on', x === b));
+    img = null; draw(); $('#avEmpty').textContent = 'Завантажую фото…';
+    try { const r = await api('photoData', { id: b.dataset.ph }); await use('data:image/jpeg;base64,' + r.data); }
+    catch (er) { $('#avEmpty').textContent = 'Не вдалося завантажити фото'; fail(er); }
+    finally { busy = false; }
+  });
+  const save = async data => {
+    if (busy) return; busy = true;
+    try {
+      await saving;
+      const r = await api('setAvatar', { person: id, data });
+      P[id].avatar = data; P[id].updated = r.updated; stampOf[id] = r.updated; version = r.version;
+      closeModal(); render(); renderPanel();
+      toast(data ? 'Фото профілю збережено' : 'Фото профілю прибрано — показуємо головне фото альбому');
+    } catch (er) { fail(er); } finally { busy = false; }
+  };
+  $('#avOk').onclick = () => {
+    if (!img) return;
+    const c = document.createElement('canvas'); c.width = c.height = AV_OUT; paint(c.getContext('2d'), AV_OUT, true);
+    save(c.toDataURL('image/jpeg', .86).split(',')[1]);
+  };
+  if ($('#avDel')) $('#avDel').onclick = () => save('');
+  $('#avNo').onclick = () => closeModal();
+  ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeModal(); } });
+  // фото профілю ще немає — одразу підставляємо головне фото альбому, щоб лише підправити в колі
+  const m = album.find(x => x === p.photos[p.main]) || album[0], mb = m && ov.querySelector(`[data-ph="${m.id}"]`);
+  if (mb && !p.avatar) mb.click(); else st.focus();
+}
+
 /* Імʼя, по батькові й прізвище — окремими рядками; задовгий рядок зменшується, щоб влізти цілком (до 10 px), і лише потім обрізається. */
 const _mc = document.createElement('canvas').getContext('2d');
 function measure(text, weight, size) {
@@ -1383,10 +1490,10 @@ function render() {
     const relChip = rl ? (() => { const fs = 11.5, tw = Math.ceil(measure(rl, 700, fs)) + 18;
       return `<g transform="translate(14,-10)"><rect class="rel-bg${id === (P[selected] ? selected : focus) ? ' base' : ''}" width="${tw}" height="20" rx="10"/><text class="rel-tx${id === (P[selected] ? selected : focus) ? ' base' : ''}" x="${tw / 2}" y="14" text-anchor="middle">${esc(rl)}</text></g>`; })() : '';
     const cls = ['node', id === focus ? 'focus' : '', id === selected ? 'sel' : '', lineage.has(id) ? 'line' : ''].join(' ');
-    const ph = q.photos && q.photos[q.main];
+    const ph = avSrc(q);
     const g = q.sex === 'f' ? 'gf' : 'gm';
     const av = `<g transform="translate(0,4)"><circle cx="44" cy="42" r="29" fill="url(#${g})"/><circle cx="44" cy="42" r="26" fill="var(--card)"/>` + (ph
-      ? `<image href="${ph.thumb || ph.mini}" x="20" y="18" width="48" height="48" preserveAspectRatio="xMidYMid slice" clip-path="url(#cc)"/>`
+      ? `<image href="${ph}" x="20" y="18" width="48" height="48" preserveAspectRatio="xMidYMid slice" clip-path="url(#cc)"/>`
       : `<circle class="ini" cx="44" cy="42" r="24"/><text class="initx" x="44" y="48" text-anchor="middle">${esc(initials(q))}</text>`) + '</g>';
     const yt = years(q), yf = fitLine(yt, 600, 11.5, W - 84 - 12 - 16), pw = Math.max(64, Math.ceil(measure(yf.t, 600, yf.fs)) + 16);
     const nAlb = albumOf(id).length;
@@ -1935,8 +2042,8 @@ function select(id) {
 const panel = $('#panel');
 function plural(n) { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'рік' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'роки' : 'років'; }
 function chip(id) {
-  const q = P[id]; if (!q) return ''; const ph = q.photos && q.photos[q.main];
-  return `<button type="button" class="pchip" data-go="${id}"><span class="mini ${q.sex}">${ph ? `<img src="${ph.thumb || ph.mini}" alt="">` : esc(initials(q))}</span>${esc(fullName(q))}</button>`;
+  const q = P[id]; if (!q) return ''; const ph = avSrc(q);
+  return `<button type="button" class="pchip" data-go="${id}"><span class="mini ${q.sex}">${ph ? `<img src="${ph}" alt="">` : esc(initials(q))}</span>${esc(fullName(q))}</button>`;
 }
 function renderPanel() {
   const p = P[selected]; if (!p) { panel.hidden = true; return; }
@@ -1969,7 +2076,8 @@ function renderPanel() {
   <div class="panel-scroll">
     <div class="cover ${p.sex}">${ph ? `<img src="${ph.thumb || ph.mini}" alt="">` : ''}</div>
     <div class="p-head">
-      <div class="portrait ${p.sex}"><div class="in">${ph ? `<img src="${ph.mini}" data-fid="${ph.fileId}" alt="Головне фото: ${esc(fullName(p))}">` : esc(initials(p))}</div></div>
+      ${(() => { const av = p.avatar ? avSrc(p) : ph ? ph.mini : '', inner = `<div class="in">${av ? `<img src="${av}" alt="Фото: ${esc(fullName(p))}">` : esc(initials(p))}</div>`;
+        return ed && !preview ? `<button type="button" class="portrait ${p.sex} edit" data-act="avatar" title="Фото профілю: обрати й розмістити в колі" aria-label="Змінити фото профілю">${inner}<span class="pen">${ic('edit')}</span></button>` : `<div class="portrait ${p.sex}">${inner}</div>`; })()}
       <h2 class="p-name">${esc(p.given || 'Без імені')}</h2>
       <div class="p-sur">${esc(surOf(p))}</div>
       <div class="facts">${facts}</div>
@@ -2158,6 +2266,7 @@ panel.addEventListener('click', async e => {
   // хрестик під час заповнення — те саме, що «Скасувати»: інакше форма лишалась «відкритою» невидимо й блокувала кліки
   if (act === 'close') { if (editing) cancelEdit(); panel.hidden = true; selected = null; render(); }
   if (act === 'focus') setFocus(p.id);
+  if (act === 'avatar') openAvatar(p.id);
   if (act === 'self') setSelf(p.id);
   if (act === 'edit') { editing = true; editNew = false; renderPanel(); }
   if (act === 'cancel') cancelEdit();
@@ -3119,7 +3228,7 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204170827';
+const BUILD = '20261204174148';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
