@@ -263,6 +263,8 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .mar-fs{display:grid;gap:10px;padding:12px;border-radius:14px;background:var(--soft)}
 .mar-fs legend{float:left;width:100%;margin-bottom:2px}
 .mar-fs input[type=text],.mar-fs select{background:var(--card)}
+.now{display:inline-block;background:var(--accent);color:var(--accent-ink);border-radius:99px;padding:0 8px;font-size:calc(11.5px*var(--fs));font-weight:700;margin-right:4px}
+.mar-dates .yo{font-size:calc(12px*var(--fs))}
 .lbl-sm{font-size:calc(12.5px*var(--fs));font-weight:600;color:var(--muted)}
 .addrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .addrow .btn{justify-content:center;font-size:calc(13px*var(--fs))}
@@ -740,10 +742,14 @@ function kidGroups(id, order) {
   return order.map(m => ({ other: m === id ? null : m,
     kids: ks.filter(k => m === id ? !sp.includes(otherParent(k, id)) : otherParent(k, id) === m) })).filter(g => g.kids.length);
 }
+/* Чинний шлюб — без дати кінця і без «як завершився». */
+const isCurrentMar = m => !m.to && !m.end;
+function marYears(m) { const f = yr(m.from), t = yr(m.to); return f && t ? `${f}–${t}` : f ? 'з ' + f : t ? 'до ' + t : ''; }
 function marText(a, b) {
   const m = marOf(a, b), parts = [];
   if (m.from && m.to) parts.push(`${m.from} – ${m.to}`); else if (m.from) parts.push('з ' + m.from); else if (m.to) parts.push('до ' + m.to);
   if (m.end === 'divorce') parts.push('розлучення');
+  if (m.end === 'apart') parts.push('розійшлися');
   if (m.end === 'widow') {
     const da = yr(P[a].died), db = yr(P[b].died);
     const dead = db != null && (da == null || db <= da) ? P[b] : P[a];
@@ -821,6 +827,28 @@ function layout() {
     if (xs.length === 2) { ox = (xs[0] + W + xs[1]) / 2; oy = y + H / 2; hearts.push({ x: ox, y: y + H / 2, a: ps[0], b: ps[1], m: marOf(ps[0], ps[1]), d: `M${xs[0] + W} ${y + H / 2}H${xs[1]}` }); }
     else { ox = xs[0] + W / 2; oy = y + H; }
     d += curve(ox, oy, cx, c.y);
+    // дядьки й тітки: інші діти бабусі й дідуся — поруч із татом (ліворуч) чи мамою (праворуч), кожен зі своїм подружжям
+    if (depth === 0) {
+      const sibs = Object.values(P).filter(k => k.id !== id && !pos.has(k.id) && (ps.includes(k.father) || ps.includes(k.mother))).sort(byBorn);
+      if (sibs.length) {
+        const row = [...pos.values()].filter(q => q.gen === c.gen);
+        let lo = Math.min(...row.map(q => q.x)), hi = Math.max(...row.map(q => q.x + W));
+        sibs.forEach(sb => {
+          if (pos.has(sb.id)) return;
+          const sp = spousesSorted(sb.id).filter(x => !pos.has(x)), order = arrange(sb.id, sp), uw = unitW(order.length - 1);
+          const ux = align === 'left' ? (lo -= SG + uw) : hi + SG;
+          if (align !== 'left') hi = ux + uw;
+          const xOf = m => ux + order.indexOf(m) * (W + SG);
+          order.forEach(m => put(m, xOf(m), c.gen));
+          for (let i = 0; i + 1 < order.length; i++) {
+            const a = xOf(order[i]) + W, b2 = xOf(order[i + 1]), pair = [order[i], order[i + 1]];
+            if (!pair.includes(sb.id)) continue;
+            hearts.push({ x: (a + b2) / 2, y: c.y + H / 2, a: pair[0], b: pair[1], m: marOf(pair[0], pair[1]), d: `M${a} ${c.y + H / 2}H${b2}` });
+          }
+          d += curve(ox, oy, xOf(sb.id) + W / 2, c.y);
+        });
+      }
+    }
   }
   placeDesc(root.id, 0, rootGen, 0);
   const otherId = root.id === f.id ? spousesSorted(root.id)[0] : (root.id === f.father ? f.mother : f.father);
@@ -901,7 +929,8 @@ function relName(path, q, base) {
   const pra = n => 'пра'.repeat(n);
   if (path === 'P') return w('тато', 'мама');
   if (path === 'C') return w('син', 'дочка');
-  if (path === 'S') { const civ = marOf(base, q.id).kind === 'civil'; return (civ ? w('цивільний ', 'цивільна ') : '') + w('чоловік', 'дружина'); }
+  if (path === 'S') { const m = marOf(base, q.id), civ = m.kind === 'civil';
+    return (m.end === 'divorce' || m.end === 'apart' ? w('колишній ', 'колишня ') : '') + (civ ? w('цивільний ', 'цивільна ') : '') + w('чоловік', 'дружина'); }
   if (path === 'PC') return w('брат', 'сестра');
   if (/^P{2,}$/.test(path)) return pra(path.length - 2) + w('дідусь', 'бабуся');
   if (/^C{2,}$/.test(path)) return pra(path.length - 2) + w('онук', 'онука');
@@ -980,7 +1009,7 @@ function render() {
   /* Подружжя — просто лінія (сердечко прибрали на прохання Igor 04.12.2026). Цивільний шлюб — пунктир, розлучення — бліда переривчаста.
      По лінії можна клікнути (дані шлюбу) і на неї кидати пучок дітей чи картку — тому широка невидима зона й кружок під час наведення. */
   const hearts = L.hearts.map(h => {
-    const div = h.m.end === 'divorce', civ = h.m.kind === 'civil', y1 = yr(h.m.from);
+    const div = h.m.end === 'divorce' || h.m.end === 'apart', civ = h.m.kind === 'civil', y1 = marYears(h.m);
     return `<g class="mar${div ? ' div' : ''}${civ ? ' civil' : ''}" data-mar="${h.a}|${h.b}" tabindex="0" role="button" aria-label="${civ ? 'Цивільний шлюб' : 'Шлюб'}: ${esc(fullName(P[h.a]))} і ${esc(fullName(P[h.b]))}">
       <path class="mline" d="${h.d}"/><path class="mhit" d="${h.d}"/>
       <g transform="translate(${h.x},${h.y})">${y1 ? `<text class="myr" y="-9" text-anchor="middle">${y1}</text>` : ''}<circle class="knot" r="7"/></g></g>`;
@@ -1237,10 +1266,12 @@ function renderPanel() {
   const relRow = (k, arr) => arr.length ? `<div class="rel-row"><div class="k">${k}</div><div class="v">${arr.map(chip).join('')}</div></div>` : '';
   const ed = can();
   const loneKids = kids.filter(k => !sps.includes(otherParent(k, p.id)));
-  const marHtml = sps.map((s, i) => {
-    const ks = kids.filter(k => otherParent(k, p.id) === s), mt = marText(p.id, s);
-    const civ = marOf(p.id, s).kind === 'civil';
-    return `<div class="mar-blk"><div class="mk"><span>${sps.length > 1 ? ORD[i] + (civ ? ' цивільний шлюб' : ' шлюб') : civ ? 'Цивільний шлюб' : 'Шлюб'}${mt ? ' · ' + esc(mt) : ''}</span>
+  // чинний шлюб — першим і з позначкою «Зараз»; номер («Перший», «Другий») — за часом
+  const marOrder = sps.map((s, i) => [s, i]).sort((x, y) => (isCurrentMar(marOf(p.id, y[0])) ? 1 : 0) - (isCurrentMar(marOf(p.id, x[0])) ? 1 : 0));
+  const marHtml = marOrder.map(([s, i]) => {
+    const ks = kids.filter(k => otherParent(k, p.id) === s), mt = marText(p.id, s), mm = marOf(p.id, s);
+    const civ = mm.kind === 'civil', cur = isCurrentMar(mm);
+    return `<div class="mar-blk${cur ? ' cur' : ''}"><div class="mk"><span>${cur ? '<b class="now">Зараз</b> ' : ''}${sps.length > 1 ? ORD[i] + (civ ? ' цивільний шлюб' : ' шлюб') : civ ? 'Цивільний шлюб' : 'Шлюб'}${mt ? ' · ' + esc(mt) : ''}</span>
       ${ed ? `<button class="linkbtn" type="button" data-mar="${p.id}|${s}">Змінити</button>` : ''}</div>
       <div class="v">${chip(s)}</div>
       ${ks.length ? `<div class="mk2">Діти від цього шлюбу</div><div class="v">${ks.map(k => chip(k.id)).join('')}</div>` : ''}</div>`;
@@ -1327,19 +1358,22 @@ function readDate(k) {
   const d = +m[1], mo = +m[2], y = +m[3], dt = new Date(Date.UTC(y, mo - 1, d));
   return y >= 1000 && dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? { y, t: dt.getTime() } : null;
 }
-function checkDates() {
+function checkDates() { return checkDatePair('born', 'died', 'Дата смерті раніше за дату народження'); }
+/* Пара дат «початок — кінець» (народження/смерть, початок/кінець шлюбу): формат, календар, не з майбутнього, порядок. */
+function checkDatePair(ka, kb, orderMsg) {
   const fail = (k, msg) => { const inp = $('#f-' + k), e = $('#e-' + k); inp.classList.add('bad'); e.textContent = msg; e.hidden = false; inp.focus(); return false; };
   const now = new Date(), today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const r = {};
-  ['born', 'died'].forEach(k => { $('#f-' + k).classList.remove('bad'); $('#e-' + k).hidden = true; });
-  for (const k of ['born', 'died']) {
+  [ka, kb].forEach(k => { $('#f-' + k).value = maskDate($('#f-' + k).value, $('#yo-' + k).checked); $('#f-' + k).classList.remove('bad'); $('#e-' + k).hidden = true; });
+  for (const k of [ka, kb]) {
     r[k] = readDate(k);
     const full = /^\d{2}\.\d{2}\.\d{4}$/.test($('#f-' + k).value.trim());
     if (r[k] === null) return fail(k, $('#yo-' + k).checked ? 'Вкажіть рік чотирма цифрами, наприклад 1928'
       : full ? 'Такої дати в календарі немає — перевірте день і місяць' : 'Потрібно ДД.ММ.РРРР: день, місяць, рік — наприклад 05.03.1928');
     if (r[k] && r[k].t > today) return fail(k, 'Ця дата ще не настала');
   }
-  if (r.born && r.died && (r.born.yo || r.died.yo ? r.died.y < r.born.y : r.died.t < r.born.t)) return fail('died', 'Дата смерті раніше за дату народження');
+  const A = r[ka], B = r[kb];
+  if (A && B && (A.yo || B.yo ? B.y < A.y : B.t < A.t)) return fail(kb, orderMsg);
   return true;
 }
 /* Нова дружина / новий чоловік: діти цієї людини, у яких другого з батьків ще немає, — галочками «це і її (його) діти».
@@ -1380,8 +1414,7 @@ function renderForm(p) {
         <div class="fld"><label for="f-dplace">Місце смерті</label><input type="text" id="f-dplace" value="${esc(p.dplace)}"></div></div>
       <div class="fld"><label for="f-note">Примітка</label><textarea id="f-note" placeholder="Професія, спогади, де жив">${esc(p.note)}</textarea></div>
       ${editNew && editKind === 'spouse' && P[editBase] ? `<fieldset class="fld mar-fs"><legend>Шлюб з: ${esc(fullName(P[editBase]))}</legend>
-        <div class="two"><div class="fld"><label for="nm-from">Рік одруження</label><input type="text" id="nm-from" placeholder="напр. 1962"></div>
-        <div class="fld"><label for="nm-to">Рік завершення</label><input type="text" id="nm-to" placeholder="порожньо, якщо разом"></div></div>
+        <div class="two mar-dates">${dateField('nmfrom', 'Початок', '')}${dateField('nmto', 'Кінець (порожньо — разом)', '')}</div>
         <div class="fld"><label for="nm-kind">Стосунки</label><select id="nm-kind">${KIND_OPTS('')}</select></div>
         <div class="fld"><label for="nm-end">Як завершився</label><select id="nm-end">${END_OPTS('')}</select></div>${spouseKidsHtml()}</fieldset>` : ''}
       <label class="check" for="f-priv"><input type="checkbox" id="f-priv" ${p.priv ? 'checked' : ''}> Приховати дати, місця й примітку від тих, хто лише переглядає</label>
@@ -1389,13 +1422,14 @@ function renderForm(p) {
     </form>
   </div></div>`;
   const g = $('#f-given'); g.focus();
-  ['born', 'died'].forEach(wireDate);
+  ['born', 'died', 'nmfrom', 'nmto'].forEach(k => { if ($('#f-' + k)) wireDate(k); });
   $('#editForm').onsubmit = e => {
     e.preventDefault();
     const val = id => $(id).value.trim();
     if (!val('#f-given')) { toast('Вкажіть хоча б імʼя'); g.focus(); return; }
     ['born', 'died'].forEach(k => { $('#f-' + k).value = maskDate($('#f-' + k).value, $('#yo-' + k).checked); });
     if (!checkDates()) return;
+    if ($('#f-nmfrom') && !checkDatePair('nmfrom', 'nmto', 'Кінець раніше за початок')) return;
     if (!editNew) snap();
     // «Грига Вадим Андрійович» у полі імені при прізвищі «Грига» — прізвище з імені прибираємо, щоб не дублювалось на картці
     let given = val('#f-given').replace(/\s+/g, ' ');
@@ -1404,7 +1438,7 @@ function renderForm(p) {
     Object.assign(p, { given, surname: sur, married: mar, sex: $('#f-sex-f').checked ? 'f' : 'm',
       born: val('#f-born'), bplace: val('#f-bplace'), died: val('#f-died'), dplace: val('#f-dplace'), note: $('#f-note').value.trim(), priv: $('#f-priv').checked });
     if (editNew && editKind === 'spouse' && P[editBase]) {
-      setMar(editBase, p.id, { from: val('#nm-from'), to: val('#nm-to'), end: $('#nm-end').value, kind: $('#nm-kind').value });
+      setMar(editBase, p.id, { from: val('#f-nmfrom'), to: val('#f-nmto'), end: $('#nm-end').value, kind: $('#nm-kind').value });
       const role = P[editBase].sex === 'f' ? 'father' : 'mother';
       document.querySelectorAll('[data-sk]').forEach(c => { const k = P[c.dataset.sk]; if (c.checked && k && !P[k[role]]) k[role] = p.id; });
     }
@@ -1651,16 +1685,30 @@ function choiceBox(title, opts) {
   });
 }
 const KIND_OPTS = v => [['', 'Шлюб'], ['civil', 'Цивільний шлюб']].map(([k, t]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${t}</option>`).join('');
-const END_OPTS = v => [['', 'Разом або не вказано'], ['widow', 'Смертю одного з подружжя'], ['divorce', 'Розлученням']]
+const END_OPTS = v => [['', 'Разом (чинний шлюб)'], ['divorce', 'Розлученням'], ['apart', 'Розійшлися'], ['widow', 'Смертю одного з подружжя']]
   .map(([k, t]) => `<option value="${k}" ${k === (v || '') ? 'selected' : ''}>${t}</option>`).join('');
+/* Новий/змінений шлюб чинний, а в когось із пари вже є інший чинний — питаємо, чим той завершився.
+   Повертає список [x, y, end] для інших шлюбів, або null — якщо людина передумала. */
+async function endOtherCurrent(a, b, nm) {
+  if (!isCurrentMar(nm)) return [];
+  const others = [];
+  [[a, b], [b, a]].forEach(([x, y]) => spousesOf(x).forEach(s => { if (s !== y && isCurrentMar(marOf(x, s))) others.push([x, s]); }));
+  const out = [];
+  for (const [x, s] of others) {
+    const v = await choiceBox(`У ${fullName(P[x])} вже є чинний шлюб з ${fullName(P[s])}. Чим він завершився?`,
+      [{ v: 'divorce', t: 'Розлучилися' }, { v: 'apart', t: 'Розійшлися' }, { v: 'widow', t: 'Смерть одного з подружжя' }, { v: 'keep', t: 'Залишити обидва шлюби чинними' }]);
+    if (v === null) return null;
+    if (v !== 'keep') out.push([x, s, v]);
+  }
+  return out;
+}
 function openMarriage(a, b) {
   if (!P[a] || !P[b]) return;
   const m = marOf(a, b), ed = can();
   const ov = openModal(`<div class="modal small" role="dialog" aria-modal="true" aria-labelledby="mT">
     <header><h2 id="mT">Шлюб</h2><button class="x" type="button" id="mX" aria-label="Закрити">${ic('x')}</button></header>
     <div class="body"><div class="pair">${chip(a)}<span class="amp">і</span>${chip(b)}</div>
-      ${ed ? `<div class="two"><div class="fld"><label for="m-from">Рік одруження</label><input type="text" id="m-from" value="${esc(m.from || '')}" placeholder="напр. 1962"></div>
-        <div class="fld"><label for="m-to">Рік завершення</label><input type="text" id="m-to" value="${esc(m.to || '')}" placeholder="порожньо, якщо разом"></div></div>
+      ${ed ? `<div class="two mar-dates">${dateField('mfrom', 'Початок', m.from || '')}${dateField('mto', 'Кінець (порожньо — разом)', m.to || '')}</div>
         <div class="fld"><label for="m-kind">Стосунки</label><select id="m-kind">${KIND_OPTS(m.kind || '')}</select></div>
         <div class="fld"><label for="m-end">Як завершився</label><select id="m-end">${END_OPTS(m.end)}</select></div>${marKidsHtml(a, b)}`
       : `<p class="empty">${esc(marText(a, b) || 'Дати шлюбу не вказані')}</p>`}</div>
@@ -1670,9 +1718,13 @@ function openMarriage(a, b) {
   ov.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   ov.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { closeModal(); select(g.dataset.go); } });
   if (ed) {
+    ['mfrom', 'mto'].forEach(wireDate);
     $('#mNo').onclick = close;
-    $('#mOk').onclick = () => {
-      snap(); setMar(a, b, { from: $('#m-from').value.trim(), to: $('#m-to').value.trim(), end: $('#m-end').value, kind: $('#m-kind').value });
+    $('#mOk').onclick = async () => {
+      if (!checkDatePair('mfrom', 'mto', 'Кінець раніше за початок')) return;
+      const nm = { from: $('#f-mfrom').value.trim(), to: $('#f-mto').value.trim(), end: $('#m-end').value, kind: $('#m-kind').value };
+      const ends = await endOtherCurrent(a, b, nm); if (ends === null) return;
+      snap(); setMar(a, b, nm); ends.forEach(([x, y, e]) => setMar(x, y, { end: e }));
       document.querySelectorAll('[data-mk]').forEach(c => { if (!c.checked) return; const [kid, role, par] = c.dataset.mk.split('|'); if (P[kid] && !P[P[kid][role]]) P[kid][role] = par; });
       log(`Змінено дані шлюбу: ${fullName(P[a])} і ${fullName(P[b])}`); closeModal(); render(); renderPanel(); toast('Дані шлюбу збережено');
     };
@@ -1723,8 +1775,8 @@ async function accessCall(item, msg) {
   try { await api('accessSave', { item }); await openAccess(); if (msg) toast(msg); } catch (e) { fail(e); }
 }
 /* Приховані гілки для посилання: та сама логіка, що на сервері (тут — лише для підказок і «Як бачить»). */
-/* Те саме правило, що й на сервері (Privacy.js → hiddenSet_): ядро — вибрані й нащадки; приховано всіх,
-   до кого від стартової людини (або батьків вибраних, або найбільшої частини) не дійти повз ядро. */
+/* Те саме правило, що й на сервері (Privacy.js → hiddenInfo_): ядро — вибрані й нащадки; приховано всіх,
+   до кого від стартової людини (якщо її немає — від найбільшої частини) не дійти повз ядро. */
 function hiddenSetLocal(roots, start) {
   const ids = Object.keys(P), nb = {}; ids.forEach(id => { nb[id] = []; });
   const link = (a, b) => { if (P[a] && P[b] && a !== b) { nb[a].push(b); nb[b].push(a); } };
@@ -1732,7 +1784,7 @@ function hiddenSetLocal(roots, start) {
   const core = new Set(), st = roots.filter(id => P[id]);
   while (st.length) { const id = st.pop(); if (core.has(id)) continue; core.add(id); kidsOf(id).forEach(k => st.push(k.id)); }
   const reach = from => { const V = new Set([from]), q = [from]; while (q.length) { const x = q.pop(); nb[x].forEach(y => { if (!V.has(y) && !core.has(y)) { V.add(y); q.push(y); } }); } return V; };
-  const anchor = [start].concat(...roots.map(r => P[r] ? [P[r].father, P[r].mother] : [])).find(x => x && P[x] && !core.has(x));
+  const anchor = start && P[start] && !core.has(start) ? start : null;   // як на сервері: лише стартова людина, інакше найбільша частина
   let vis = anchor ? reach(anchor) : null;
   if (!vis) { const seen = new Set(); vis = new Set(); ids.slice().sort().forEach(id => { if (core.has(id) || seen.has(id)) return; const V = reach(id); V.forEach(x => seen.add(x)); if (V.size > vis.size) vis = V; }); }
   const H = new Set(ids.filter(id => !vis.has(id))); roots.forEach(id => H.add(id));
@@ -2234,7 +2286,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204085543';
+const BUILD = '20261204091538';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
