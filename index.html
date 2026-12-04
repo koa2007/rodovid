@@ -1036,7 +1036,8 @@ function layout() {
   const over = (a, b) => Math.abs(a.x - b.x) < W - 8 && Math.abs(a.y - b.y) < H - 8;
   pos.forEach((p, id) => {
     if (offs[id]) return;
-    for (let i = 0; i < 30 && [...pos].some(([j, q]) => j !== id && offs[j] && over(p, q)); i++) p.x += W + SG;
+    if (![...pos].some(([j, q]) => j !== id && offs[j] && over(p, q))) return;
+    for (let i = 0; i < 40 && [...pos].some(([j, q]) => j !== id && over(p, q)); i++) p.x += W + SG;
   });
   return Object.assign({ pos, auto }, geometry(pos));
 }
@@ -2704,7 +2705,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204113413';
+const BUILD = '20261204113447';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
