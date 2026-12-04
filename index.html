@@ -377,6 +377,8 @@ fieldset.fld{border:0;padding:0;margin:0}
 .lb-bot p{margin:0;text-align:center;color:#C9CFE0}
 .lb .cls{border:0;background:rgba(255,255,255,.12);color:#fff;border-radius:50%;width:38px;height:38px;display:grid;place-items:center}
 
+.newver{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;display:flex;gap:12px;align-items:center;
+  background:var(--card);color:var(--ink);border-radius:16px;padding:8px 8px 8px 16px;box-shadow:0 10px 30px rgba(21,26,45,.18);font-weight:600;max-width:calc(100vw - 32px)}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);
   padding:12px 18px;border-radius:14px;z-index:70;box-shadow:var(--sh-lg);max-width:calc(100% - 32px);text-align:center;font-weight:600}
 
@@ -514,6 +516,7 @@ fieldset.fld{border:0;padding:0;margin:0}
 <div id="modalRoot"></div>
 <div class="closed" id="gate" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<div class="newver" id="newVer" role="status" hidden><span>Вийшла нова версія сайту</span><button class="btn primary" type="button" id="newVerBtn">Оновити</button></div>
 <input type="file" id="filePick" accept="image/*" multiple hidden>
 
 <script src="https://accounts.google.com/gsi/client" async></script>
@@ -1145,7 +1148,11 @@ function renderForm(p) {
     ['born', 'died'].forEach(k => { $('#f-' + k).value = maskDate($('#f-' + k).value, $('#yo-' + k).checked); });
     if (!checkDates()) return;
     if (!editNew) snap();
-    Object.assign(p, { given: val('#f-given'), surname: val('#f-surname'), sex: $('#f-sex-f').checked ? 'f' : 'm',
+    // «Грига Вадим Андрійович» у полі імені при прізвищі «Грига» — прізвище з імені прибираємо, щоб не дублювалось на картці
+    let given = val('#f-given').replace(/\s+/g, ' ');
+    const sur = val('#f-surname'), w = given.split(' ');
+    if (sur && w.length > 1 && w[0].toLowerCase() === sur.toLowerCase()) given = w.slice(1).join(' ');
+    Object.assign(p, { given, surname: sur, sex: $('#f-sex-f').checked ? 'f' : 'm',
       born: val('#f-born'), bplace: val('#f-bplace'), died: val('#f-died'), dplace: val('#f-dplace'), note: $('#f-note').value.trim(), priv: $('#f-priv').checked });
     if (editNew && editKind === 'spouse' && P[editBase]) setMar(editBase, p.id, { from: val('#nm-from'), to: val('#nm-to'), end: $('#nm-end').value });
     log((editNew ? 'Додано: ' : 'Змінено: ') + fullName(p) + (editNew && parentStub ? ' (і батька-заготовку)' : ''));
@@ -1965,6 +1972,21 @@ async function poll() {
   try { const r = await api('ping'); if (r.version !== version) await loadData(); } catch (e) {}
 }
 setInterval(poll, 60000);
+/* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
+   на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
+const BUILD = '20261204082400';
+async function checkBuild() {
+  if (document.hidden || !$('#newVer').hidden) return;
+  try {
+    const t = await (await fetch(location.pathname + '?nv=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/const BUILD = '([^']+)'/);
+    if (m && m[1] !== BUILD) $('#newVer').hidden = false;
+  } catch (e) {}
+}
+$('#newVerBtn').onclick = () => { location.reload(); };
+setInterval(checkBuild, 300000);
+setTimeout(checkBuild, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 async function boot() {
   if (!API_URL) { gateHtml(`<div class="logo big">${ic('tree')}</div><h2>Родовід</h2><p>Сайт ще налаштовується.</p>`); return; }
