@@ -646,6 +646,7 @@ function fromServer(d) {
 async function loadData(first) {
   const d = await api('load');
   me = d.me; realRole = me.role; if (!preview) role = realRole; version = d.version; backupSettings = d.backup || null;
+  if (!preview) applyServerPrefs(me.prefs || {});
   P = fromServer(d);
   stampOf = {}; Object.values(P).forEach(p => { stampOf[p.id] = p.updated || ''; });
   const saved = store.get('rodovid-focus');
@@ -979,7 +980,7 @@ function relLabels() {
   return out;
 }
 $('#btnRel').onclick = () => {
-  relOn = !relOn; store.set('rodovid-rel', relOn ? '1' : '0'); syncRel(); render();
+  relOn = !relOn; store.set('rodovid-rel', relOn ? '1' : '0'); syncRel(); render(); savePrefs();
   if (relOn) toast('Підписи — відносно вибраної людини. Натисніть на іншу картку, щоб рахувати від неї');
 };
 function syncRel() { $('#btnRel').setAttribute('aria-checked', relOn ? 'true' : 'false'); }
@@ -1231,8 +1232,8 @@ function applyFs(announce) {
   try { localStorage.setItem('rodovid-fs', String(fsI)); } catch (e) {}
   if (announce) toast('Розмір тексту: ' + Math.round(FS[fsI] * 100) + '%');
 }
-$('#fsDn').onclick = () => { if (fsI > 0) { fsI--; applyFs(true); } };
-$('#fsUp').onclick = () => { if (fsI < FS.length - 1) { fsI++; applyFs(true); } };
+$('#fsDn').onclick = () => { if (fsI > 0) { fsI--; applyFs(true); savePrefs(); } };
+$('#fsUp').onclick = () => { if (fsI < FS.length - 1) { fsI++; applyFs(true); savePrefs(); } };
 applyFs(false);
 $('#helpX').onclick = () => { $('#help').hidden = true; try { localStorage.setItem('rodovid-help', '1'); } catch (e) {} };
 
@@ -1243,15 +1244,29 @@ $('#emptyAdd').onclick = () => {
   render(); renderPanel();
 };
 function setFocus(id) { focus = id; store.set('rodovid-focus', id); render(); centerOn(id); if (selected) renderPanel(); }
+/* Налаштування перегляду їдуть за людиною: зберігаються на сервері в її посиланні (на всіх пристроях однакові),
+   а в браузері — лише як запасний варіант, доки сторінка не отримала дані. */
+let prefsT = null;
+function savePrefs() {
+  if (!me || preview) return;
+  clearTimeout(prefsT);
+  prefsT = setTimeout(() => { api('prefsSave', { prefs: { rel: relOn, follow, cousins: cousinsOn, fs: fsI } }).catch(() => {}); }, 800);
+}
+function applyServerPrefs(p) {
+  if (typeof p.rel === 'boolean') { relOn = p.rel; store.set('rodovid-rel', relOn ? '1' : '0'); syncRel(); }
+  if (typeof p.follow === 'boolean') { follow = p.follow; store.set('rodovid-follow', follow ? '1' : '0'); syncFollow(); }
+  if (typeof p.cousins === 'boolean') { cousinsOn = p.cousins; store.set('rodovid-cousins', cousinsOn ? '1' : '0'); syncCousins(); }
+  if (Number.isInteger(p.fs) && p.fs >= 0 && p.fs < FS.length) { fsI = p.fs; applyFs(false); }
+}
 /* Двоюрідні брати й сестри на дереві — за перемикачем (дерево стає ширшим). */
 let cousinsOn = store.get('rodovid-cousins') === '1';
 function syncCousins() { $('#zCous').setAttribute('aria-checked', cousinsOn ? 'true' : 'false'); }
-$('#zCous').onclick = () => { cousinsOn = !cousinsOn; store.set('rodovid-cousins', cousinsOn ? '1' : '0'); syncCousins(); render(); };
+$('#zCous').onclick = () => { cousinsOn = !cousinsOn; store.set('rodovid-cousins', cousinsOn ? '1' : '0'); syncCousins(); render(); savePrefs(); };
 syncCousins();
 /* Центрувати по кліку — за бажанням (Igor: «картинка смикається щоразу»). За замовчуванням вимкнено. */
 let follow = store.get('rodovid-follow') === '1';
 function syncFollow() { $('#zFollow').setAttribute('aria-checked', follow ? 'true' : 'false'); }
-$('#zFollow').onclick = () => { follow = !follow; store.set('rodovid-follow', follow ? '1' : '0'); syncFollow(); };
+$('#zFollow').onclick = () => { follow = !follow; store.set('rodovid-follow', follow ? '1' : '0'); syncFollow(); savePrefs(); };
 syncFollow();
 function select(id) {
   // відкрита форма й клік по іншій людині: спершу зберігаємо введене (так не губиться ні нова людина, ні батько-заготовка);
@@ -2309,7 +2324,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204092344';
+const BUILD = '20261204093043';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
