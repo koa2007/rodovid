@@ -695,7 +695,7 @@ function log(text) {
 /* Прізвище після шлюбу — основне, дівоче в дужках: «Марія Василівна Грига (Баланюк)» */
 const surOf = p => p.married ? (p.surname && p.surname !== p.married ? `${p.married} (${p.surname})` : p.married) : p.surname;
 const fullName = p => p ? (p.given + ' ' + surOf(p)).trim() || 'Без імені' : '';
-const initials = p => ((p.given || '?')[0] + ((p.surname || '')[0] || '')).toUpperCase();
+const initials = p => ((p.given || '?')[0] + ((p.married || p.surname || '')[0] || '')).toUpperCase();
 
 /* ---------- relations ---------- */
 const byBorn = (a, b) => (yr(a.born) ?? 9999) - (yr(b.born) ?? 9999);
@@ -2137,7 +2137,7 @@ async function poll() {
 setInterval(poll, 60000);
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204083609';
+const BUILD = '20261204083705';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
