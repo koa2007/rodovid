@@ -2826,7 +2826,8 @@ async function openAccess(refetch = true) {
     <code>${on ? esc(linkOf(a)) : 'Посилання не діє'}</code></div>`;
   }).join('');
   const adm = adminsList.map((a, i) => `<div class="acc-row"><span class="av">${esc((a.name || '?')[0])}</span>
-    <div class="mid"><div class="nm">${esc(a.name)}<span class="tag admin">адміністратор</span></div><div class="meta">Вхід через Google: <b>${esc(a.email)}</b></div></div>
+    <div class="mid"><div class="nm">${esc(a.name)}<span class="tag admin">адміністратор</span></div><div class="meta">Вхід через Google: <b>${esc(a.email)}</b></div>
+      <label class="meta" for="aw-${i}">Хто це на дереві: <select id="aw-${i}" data-awho="${i}">${whoOpts(a.who || '')}</select></label></div>
     <div class="bt">${i === 0 ? '' : `<button class="btn danger" type="button" data-adel="${i}">Прибрати</button>`}</div></div>`).join('');
   const ov = openModal(`<div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="aT">
     <header><h2 id="aT">Доступи</h2><button class="x" type="button" id="aX" aria-label="Закрити">${ic('x')}</button></header>
@@ -2877,7 +2878,7 @@ async function openAccess(refetch = true) {
       try { const r = await api('adminsSave', { admins: adminsList.filter(x => x !== a) }); adminsList = r.admins; openAccess(false); toast('Адміністратора прибрано'); } catch (er) { fail(er); }
     }
   });
-  ov.addEventListener('change', e => {
+  ov.addEventListener('change', async e => {
     const t = e.target;
     if (t.dataset.hide != null && t.value) {
       const a = accessItems[+t.dataset.hide], ids = hideIdsOf(a).concat(t.value);
@@ -2888,6 +2889,11 @@ async function openAccess(refetch = true) {
       return accessCall({ id: a.id, hideWas: a.hide || '', hide: hideIdsOf(a).map(x => hideTok(x).id === pid ? (m === 'd' ? pid : pid + ':' + m) : x) }, `${a.name}: ${P[pid] ? fullName(P[pid]) + ' ' : ''}${HMODES[m]} — приховано`);
     }
     if (t.dataset.htag != null) { const a = accessItems[+t.dataset.htag]; return accessCall({ id: a.id, hideTagged: t.checked }, 'Збережено'); }
+    if (t.dataset.awho != null) {
+      const i = +t.dataset.awho, a = adminsList[i];
+      try { const r = await api('adminsSave', { admins: adminsList.map((x, j) => j === i ? Object.assign({}, x, { who: t.value }) : x) }); adminsList = r.admins; toast(t.value ? `${a.name} — це ${fullName(P[t.value])}` : `${a.name}: не вказано, хто це на дереві`); } catch (er) { fail(er); openAccess(false); }
+      return;
+    }
     if (t.dataset.who != null) { const a = accessItems[+t.dataset.who]; accessCall({ id: a.id, who: t.value }, t.value ? `${a.name} — це ${fullName(P[t.value])}. Дерево в нього відкриватиметься від цієї людини` : `${a.name}: не вказано, хто це на дереві`); }
     if (t.dataset.start != null) { const a = accessItems[+t.dataset.start]; accessCall({ id: a.id, start: t.value }, `${a.name}: стартова людина збережена`); }
     if (t.dataset.role != null) { const a = accessItems[+t.dataset.role]; accessCall({ id: a.id, role: t.value }, `${a.name}: права змінено`); }
@@ -3376,7 +3382,7 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261205182037';
+const BUILD = '20261205182300';
 let newVerDismissed = false;   // «Пізніше» — до наступного відкриття сторінки не нагадуємо
 async function checkBuild() {
   if (newVerDismissed || document.hidden || !$('#newVer').hidden) return;
