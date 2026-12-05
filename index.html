@@ -364,8 +364,8 @@ button.portrait:focus-visible{outline:3px solid var(--accent);outline-offset:2px
 .chk-row .pchip{white-space:nowrap;flex:none}
 .chk-what{flex:1 1 180px;min-width:0;color:var(--ink);font-size:calc(13.5px*var(--fs))}
 .chk-what i{color:var(--muted)}
-.tour .body{gap:10px}
-.tour-art{width:100%;height:auto;max-height:190px;background:var(--soft);border-radius:16px}
+.tour .body{gap:10px;grid-auto-rows:max-content}   /* довгий текст на телефоні не наїжджає на малюнок */
+.tour-art{width:100%;height:auto;aspect-ratio:340/150;max-height:190px;background:var(--soft);border-radius:16px}
 .tour-t{margin:0;font-size:calc(15px*var(--fs));line-height:1.55;color:var(--ink)}
 .tour footer{align-items:center}
 .tour-dots{display:flex;gap:6px;margin-right:auto}
@@ -3312,7 +3312,7 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261205172741';
+const BUILD = '20261205172910';
 let newVerDismissed = false;   // «Пізніше» — до наступного відкриття сторінки не нагадуємо
 async function checkBuild() {
   if (newVerDismissed || document.hidden || !$('#newVer').hidden) return;
