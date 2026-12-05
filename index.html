@@ -168,6 +168,8 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .edges .ln-end{fill:var(--card);stroke:var(--accent);stroke-width:2;opacity:0;cursor:grab;transition:opacity .12s}
 .edges .lnk:hover .ln{stroke:var(--accent)}
 .edges .lnk:hover .ln-end,.edges .ln-end:focus{opacity:1}
+/* палець: перечіпляти лінії й пучки можна лише мишею — на телефоні ці ручки не мають перехоплювати дотик до дерева */
+@media (hover:none){.edges .ln-end,.mar .mar-end,.bundle{pointer-events:none}}
 .couple{stroke:var(--line);stroke-width:2}
 .heart{fill:var(--card);stroke:var(--line);stroke-width:1.5}
 .heart-in{fill:var(--f1)}
@@ -233,6 +235,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .zoombar{position:absolute;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));
   display:flex;align-items:center;gap:2px;border-radius:14px;padding:5px;z-index:5}
 .zoombar button{border:0;background:none;border-radius:10px;min-width:36px;height:36px;padding:0 10px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+@media (max-width:1280px){#stage:has(.panel:not([hidden])) .zoombar .lbl,#stage:has(.panel:not([hidden])) .zoombar .zb-opt{display:none}}
 .zoombar button:hover{background:var(--accent-soft);color:var(--accent)}
 .zoombar .pct{font-weight:700;font-size:calc(12.5px*var(--fs));min-width:46px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
 .zoombar .sep{width:1px;height:22px;background:var(--line);opacity:.5;margin:0 4px}
@@ -432,7 +435,8 @@ fieldset.fld{border:0;padding:0;margin:0}
 .jlist .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:calc(11px*var(--fs));font-weight:700;color:#fff;background:linear-gradient(135deg,var(--m1),var(--m2))}
 .jlist .who{color:var(--muted);font-size:calc(12px*var(--fs))}
 .jlist time{font-size:calc(12px*var(--fs));color:var(--muted);font-variant-numeric:tabular-nums}
-.acc{display:grid;gap:8px}
+.acc{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.acc-row{min-width:0}
 .acc-row{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;padding:12px;border-radius:14px;background:var(--soft)}
 .acc-row .av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:calc(13px*var(--fs));font-weight:700;color:#fff;background:linear-gradient(135deg,var(--f1),var(--f2));grid-row:1/3}
 .acc-row .nm{font-weight:700}
@@ -543,9 +547,14 @@ label.meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
 .lb-bot p{margin:0;text-align:center;color:#C9CFE0}
 .lb .cls{border:0;background:rgba(255,255,255,.12);color:#fff;border-radius:50%;width:38px;height:38px;display:grid;place-items:center}
 
-.newver{position:fixed;left:50%;bottom:calc(132px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;display:flex;gap:12px;align-items:center;
+.newver .x{border:0;background:var(--soft);color:var(--muted);width:32px;height:32px;border-radius:50%;font-size:18px;line-height:1;flex:none}
+@media (max-width:600px){.newver{font-size:calc(12.5px*var(--fs));gap:8px}}
+/* нижче вікон і перегляду фото (у них 50–60): не закриває ні форму, ні кнопки вікна */
+.newver{position:fixed;left:50%;bottom:calc(132px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:45;display:flex;gap:12px;align-items:center;
   background:var(--card);color:var(--ink);border-radius:16px;padding:8px 8px 8px 16px;box-shadow:0 10px 30px rgba(21,26,45,.18);font-weight:600;max-width:calc(100vw - 32px)}
-.toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));   /* над нижньою панеллю масштабу, не на ній */transform:translateX(-50%);background:var(--ink);color:var(--bg);
+.syncbar{position:fixed;left:50%;top:calc(var(--top-h,64px) + 4px);transform:translateX(-50%);z-index:65;display:flex;align-items:center;gap:10px;max-width:min(560px,calc(100vw - 32px));padding:10px 12px 10px 16px;border-radius:14px;background:#7A2E00;color:#fff;font-weight:600;font-size:calc(13px*var(--fs));box-shadow:var(--sh-lg)}
+.syncbar .btn{background:#fff;color:#7A2E00;flex:none}
+.toast{pointer-events:none;position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));   /* над нижньою панеллю масштабу, не на ній */transform:translateX(-50%);background:var(--ink);color:var(--bg);
   padding:12px 18px;border-radius:14px;z-index:70;box-shadow:var(--sh-lg);max-width:calc(100% - 32px);text-align:center;font-weight:600}
 
 @media (max-width:760px){
@@ -722,7 +731,8 @@ label.meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
 <div id="modalRoot"></div>
 <div class="closed" id="gate" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<div class="newver" id="newVer" role="status" hidden><span>Вийшла нова версія сайту</span><button class="btn primary" type="button" id="newVerBtn">Оновити</button></div>
+<div class="syncbar" id="syncBar" role="alert" hidden><span>Немає звʼязку — останні зміни ще не збережені. Збережемо, щойно зʼявиться інтернет.</span><button class="btn" type="button" id="syncBtn">Повторити</button></div>
+<div class="newver" id="newVer" role="status" hidden><span>Вийшла нова версія сайту</span><button class="btn primary" type="button" id="newVerBtn">Оновити</button><button class="x" type="button" id="newVerX" aria-label="Пізніше">×</button></div>
 <input type="file" id="filePick" accept="image/*" multiple hidden>
 
 <script src="https://accounts.google.com/gsi/client" async></script>
@@ -733,7 +743,7 @@ const W = 272, H = 96, GX = 30, SG = 34, GY = 92;
    Обидва значення публічні: захищає не адреса, а перевірка ключа на сервері. */
 const API_URL = 'https://script.google.com/macros/s/AKfycbx1Szq4JGu7_4rCz1Le7-p-kDBi3ZeeogSmIXOCzxdg7Iw25-OwizoewCl6dPfH3JAeQA/exec';
 const GOOGLE_CLIENT_ID = '1021526579462-mnsmtg3kh61tkjnrl0rg8ie398uqcvus.apps.googleusercontent.com';
-const ORD = ['Перший', 'Другий', 'Третій', 'Четвертий', 'Пʼятий', 'Шостий'];
+const ORD = new Proxy(['Перший', 'Другий', 'Третій', 'Четвертий', 'Пʼятий', 'Шостий'], { get: (a, k) => (k in a ? a[k] : /^\d+$/.test(k) ? (+k + 1) + '-й' : undefined) });
 const ROLE_LABEL = { admin: 'адміністратор', editor: 'дописує', viewer: 'переглядає' };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -775,8 +785,11 @@ async function api(action, body = {}) {
   if (!API_URL) throw new ApiError('not_ready', 'Сервер ще не підключено');
   let r;
   try {
-    r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({}, body, { action, k: SESSION ? undefined : KEY || undefined, s: SESSION || undefined, device: device() })) });
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 60000);   // завислий запит не тримає чергу збережень вічно
+    try {
+      r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: ctl.signal,
+        body: JSON.stringify(Object.assign({}, body, { action, k: SESSION ? undefined : KEY || undefined, s: SESSION || undefined, device: device() })) });
+    } finally { clearTimeout(tm); }
   } catch (e) { throw new ApiError('offline', 'Немає звʼязку з сервером. Перевірте інтернет і спробуйте ще раз.'); }
   let j; try { j = await r.json(); } catch (e) { throw new ApiError('server', ERR.server); }
   if (!j.ok) {
@@ -821,7 +834,11 @@ async function loadData(first) {
   const d = await api('load');
   me = d.me; realRole = me.role; if (!preview) role = realRole; version = d.version; backupSettings = d.backup || null;
   if (!preview) { applyServerPrefs(me.prefs || {}); if (!tourDone && !tourAsked) { tourAsked = true; setTimeout(() => { if (!$('#modalRoot').innerHTML && !editing) openTour(); }, 900); } if (me.layout) { LAYOUT = Object.fromEntries(Object.entries(me.layout).filter(([k]) => /^[tcm]-/.test(k)));   /* зсуви під стару розкладку не беремо */ store.set('rodovid-layout', JSON.stringify(LAYOUT)); } }
+  // чернетку нової людини (форма відкрита) переносимо в нові дані — інакше введене пропало б разом зі старим P
+  const draft = editing && editNew && selected && P[selected];
   P = fromServer(d);
+  SRV = JSON.stringify(P); pendText = []; if (unsynced) setUnsynced(false);   // підтягнули з сервера — на екрані тепер саме те, що там
+  if (draft && !P[draft.id]) P[draft.id] = draft;
   stampOf = {}; Object.values(P).forEach(p => { stampOf[p.id] = p.updated || ''; });
   const saved = store.get('rodovid-focus');
   if (!P[focus]) focus = (P[saved] && saved) || (P[me.start] && me.start) || Object.keys(P)[0] || null;
@@ -856,38 +873,68 @@ function diff(a, b) {
   Object.values(b).forEach(p => { if (!a[p.id] || JSON.stringify(rowOf(a[p.id])) !== JSON.stringify(rowOf(p))) ch.people.push(rowOf(p)); });
   Object.keys(a).forEach(id => { if (!b[id]) ch.peopleDel.push(id); });
   const ma = marriagesOf(a), mz = marriagesOf(b);
-  Object.keys(mz).forEach(k => { if (JSON.stringify(ma[k]) !== JSON.stringify(mz[k])) ch.marriages.push(mz[k]); });
+  // was — яким шлюб/фото бачила сторінка: якщо інший родич щойно змінив, сервер не затре його правку мовчки
+  Object.keys(mz).forEach(k => { if (JSON.stringify(ma[k]) !== JSON.stringify(mz[k])) ch.marriages.push(Object.assign({}, mz[k], { was: ma[k] ? { from: ma[k].from, to: ma[k].to, end: ma[k].end, kind: ma[k].kind, left: ma[k].left } : null })); });
   Object.keys(ma).forEach(k => { if (!mz[k]) ch.marriagesDel.push({ a: ma[k].a, b: ma[k].b }); });
   const pa = photosOf(a), pz = photosOf(b);
-  Object.keys(pz).forEach(k => { if (JSON.stringify(pa[k]) !== JSON.stringify(pz[k])) ch.photos.push(pz[k]); });
+  Object.keys(pz).forEach(k => { if (JSON.stringify(pa[k]) !== JSON.stringify(pz[k])) ch.photos.push(Object.assign({}, pz[k], pa[k] ? { was: { cap: pa[k].cap, tags: pa[k].tags } } : {})); });
   Object.keys(pa).forEach(k => { if (!pz[k]) ch.photosDel.push(k); });
   return ch;
 }
 function snap() { undo.push(JSON.stringify(P)); if (undo.length > 30) undo.shift(); }
 let saving = Promise.resolve(), stampOf = {};
-/* Кожна дія спочатку робить snap(), змінює P і викликає log(текст): на сервер іде лише різниця. */
-function log(text) {
-  const base = undo.length ? JSON.parse(undo[undo.length - 1]) : {};
-  const changes = diff(base, P);
-  // «base» — коли людину востаннє змінювали на сервері; якщо відтоді її змінив хтось інший, сервер не затре його правку
-  const known = changes.people.filter(r => base[r.id]).map(r => r.id);
-  // мітку «base» беремо в момент відправки: попередня власна правка вже оновила її, тож друга швидка правка не стане «конфліктом»
-  const send = extra => { known.forEach(id => { const r = changes.people.find(x => x.id === id); r.base = stampOf[id] || ''; }); return api('commit', Object.assign({ text, changes }, extra)); };
-  // зміна відкрила б комусь приховане: адміністратор бачить, хто що побачить, і вирішує сам
-  const job = saving.then(() => send().catch(async e => {
-    if (e.code !== 'expose' || realRole !== 'admin' || preview) throw e;
+/* Збереження. SRV — стан, який сервер уже підтвердив. Кожна відправка шле різницю «SRV → те, що на екрані», тож правка,
+   яка не пройшла через звʼязок, не губиться: піде повтором або разом із наступною (раніше — лишалась лише на екрані, круг 15–16).
+   Кожна дія спочатку робить snap() (для «Скасувати» у формі), змінює P і викликає log(текст). */
+let SRV = '{}', pendText = [], unsynced = false;
+/* Чернетку нової людини (форма ще відкрита) не відправляємо: прибираємо її й посилання на неї з копії для порівняння. */
+function stripDraft(obj) {
+  const d = editing && editNew && selected; if (!d || !obj[d]) return obj;
+  delete obj[d];
+  Object.values(obj).forEach(q => { if (q.father === d) q.father = null; if (q.mother === d) q.mother = null; if (q.spouses) q.spouses = q.spouses.filter(x => x !== d); });
+  return obj;
+}
+function setUnsynced(on) {
+  unsynced = on; $('#syncBar').hidden = !on;
+}
+function log(text) { pendText.push(text); return flush(); }
+function flush() {
+  const job = saving.then(async () => {
+    if (preview) return null;   // «Як бачить» — лише перегляд: на екрані урізане дерево, порівнювати з ним не можна
+    const base = JSON.parse(SRV), cur = stripDraft(JSON.parse(JSON.stringify(P))), changes = diff(base, cur);
+    if (Object.keys(changes).every(k => !changes[k].length)) { pendText = []; return null; }
+    const text = pendText.join('; ').slice(0, 200) || 'Зміни';
+    // «base» — коли людину востаннє змінювали на сервері; якщо відтоді її змінив хтось інший, сервер не затре його правку
+    changes.people.forEach(r => { if (base[r.id]) r.base = stampOf[r.id] || ''; });
+    const del = changes.peopleDel.filter(id => stampOf[id]); if (del.length) changes.delBase = Object.fromEntries(del.map(id => [id, stampOf[id]]));
+    const send = extra => api('commit', Object.assign({ text, changes }, extra));
+    let r;
+    try { r = await send(); }
+    catch (e) {
+      // зміна відкрила б комусь приховане: адміністратор бачить, хто що побачить, і вирішує сам
+      if (e.code !== 'expose' || realRole !== 'admin' || preview) throw e;
     const ok = await confirmBox({ title: 'Ця зміна відкриє приховане', text: e.message + ' Зберегти все одно?', ok: 'Зберегти й відкрити', danger: true });
     if (!ok) throw new ApiError('cancel', 'Зміну скасовано, нічого не збережено');
-    return send({ confirmExpose: true });
-  }));
+      r = await send({ confirmExpose: true });
+    }
+    SRV = JSON.stringify(cur); pendText = [];
+    return r;
+  });
   saving = job.then(r => {
+    if (unsynced) setUnsynced(false);
+    if (!r) return;
     version = r.version;
     Object.keys(r.stamps || {}).forEach(id => { stampOf[id] = r.stamps[id]; if (P[id]) P[id].updated = r.stamps[id]; });
     refreshDatesBadge(); refreshChecks();
   })
-    .catch(e => { fail(e); return loadData().catch(() => {}); });
+    .catch(e => {
+      // немає звʼязку — правка лишається на екрані й піде, щойно зʼявиться інтернет (не перезавантажуємо: інакше вона б зникла)
+      if (e.code === 'offline') { setUnsynced(true); return; }
+      fail(e); pendText = []; return loadData().catch(() => {});
+    });
   return saving;
 }
+window.addEventListener('online', () => { if (unsynced) flush(); });
 /* Прізвище після шлюбу — основне, дівоче в дужках: «Марія Василівна Грига (Баланюк)» */
 const surOf = p => p.married ? (p.surname && p.surname !== p.married ? `${p.married} (${p.surname})` : p.married) : p.surname;
 const fullName = p => p ? (p.given + ' ' + surOf(p)).trim() || 'Без імені' : '';
@@ -2012,7 +2059,8 @@ function applyServerPrefs(p) {
 let selfId = '';
 const myId = () => (P[selfId] && selfId) || (me && P[me.start] && me.start) || '';
 function goMe() {
-  const id = myId();
+  // ще не позначили себе — питаємо «Хто ви на дереві?» (раніше вело до стартової людини посилання, тобто часто до Igor)
+  const id = P[selfId] && selfId;
   if (!id) return pickSelf();
   if (id === focus) { centerOn(id, K0); return; }
   setFocus(id);
@@ -2162,7 +2210,8 @@ function wireDate(k) {
   yo.addEventListener('change', () => {
     const digits = inp.value.replace(/\D/g, '');
     inp.value = yo.checked ? (digits.length >= 8 ? digits.slice(4, 8) : digits.slice(0, 4)) : '';
-    inp.maxLength = yo.checked ? 4 : 10; inp.placeholder = yo.checked ? 'РРРР' : 'ДД.ММ.РРРР';
+    // зняли «лише рік» — рік не губимо: підказуємо його в полі, лишилось дописати день і місяць
+    inp.maxLength = yo.checked ? 4 : 10; inp.placeholder = yo.checked ? 'РРРР' : (digits.length === 4 ? 'ДД.ММ.' + digits : 'ДД.ММ.РРРР');
     clear(); inp.focus();
   });
 }
@@ -2246,6 +2295,7 @@ function renderForm(p) {
   ['born', 'died', 'nmfrom', 'nmto'].forEach(k => { if ($('#f-' + k)) wireDate(k); });
   $('#editForm').onsubmit = e => {
     e.preventDefault();
+    if (P[p.id] && P[p.id] !== p) p = P[p.id];
     const val = id => $(id).value.trim();
     if (!val('#f-given')) { toast('Вкажіть хоча б імʼя'); g.focus(); return; }
     ['born', 'died'].forEach(k => { $('#f-' + k).value = maskDate($('#f-' + k).value, $('#yo-' + k).checked); });
@@ -2304,7 +2354,8 @@ panel.addEventListener('click', async e => {
 async function addRel(kind) {
   const b = P[selected];
   const all = spousesSorted(b.id); let sp = all[0] || null;
-  if (kind === 'child' && all.length > 1) {
+  // кілька шлюбів — або один, але вже завершений: питаємо, від кого дитина (раніше колишній записувався другим із батьків мовчки)
+  if (kind === 'child' && (all.length > 1 || (all.length === 1 && !isCurrentMar(marOf(b.id, all[0]))))) {
     const pick = await choiceBox('Від якого шлюбу дитина?', all.map((s, i) => ({ v: s, t: `${ORD[i]} шлюб: ${fullName(P[s])}` })).concat({ v: '-', t: 'Другий з батьків невідомий' }));
     if (pick === null) return;
     sp = pick === '-' ? null : pick;
@@ -2373,6 +2424,8 @@ async function addPhotos(id, files) {
       const ph = photoObj(r.photo); if (ph) P[id].photos.push(ph);
       P[id].main = P[id].photos.findIndex(x => x.id === r.mainPhoto);
       if (r.updated) { P[id].updated = r.updated; stampOf[id] = r.updated; }
+      // фото вже на сервері — і в підтвердженому стані, інакше наступна правка вважала б його своєю зміною
+      { const S = JSON.parse(SRV); if (S[id] && ph) { S[id].photos.push(ph); S[id].main = S[id].photos.findIndex(x => x.id === r.mainPhoto); SRV = JSON.stringify(S); } }
       version = r.version; n++;
       if (selected === id) renderPanel();
       render();
@@ -2606,6 +2659,7 @@ async function quickUndo() {
   if (editing) { toast('Спершу збережіть або закрийте форму'); return; }
   undoBusy = true;
   try {
+    await saving;   // щойно збережена правка має дійти до журналу, інакше скасуємо не те
     let items;
     try { items = (await api('journal')).items; } catch (e) { fail(e); return; }
     const top = items[0];
@@ -2777,18 +2831,21 @@ async function openAccess(refetch = true) {
     if (t.dataset.start != null) { const a = accessItems[+t.dataset.start]; accessCall({ id: a.id, start: t.value }, `${a.name}: стартова людина збережена`); }
     if (t.dataset.role != null) { const a = accessItems[+t.dataset.role]; accessCall({ id: a.id, role: t.value }, `${a.name}: права змінено`); }
   });
+  let nlBusy = false;
   $('#nl').onsubmit = async e => {
     e.preventDefault(); const n = $('#nl-name').value.trim(); if (!n) return toast('Вкажіть імʼя родича');
+    if (nlBusy) return; nlBusy = true;   // подвійне натискання не створює двох посилань
     try {
       const r = await api('accessSave', { item: { name: n, role: $('#nl-role').value, start: selected || focus || '' } });
       await openAccess();
+      nlBusy = false;
       try { await navigator.clipboard.writeText(linkOf(r.item)); toast(`Посилання для «${n}» створено й скопійовано`); } catch (er) { toast(`Посилання для «${n}» створено. Натисніть «Копіювати».`); }
-    } catch (er) { fail(er); }
+    } catch (er) { nlBusy = false; fail(er); }
   };
   $('#logoutAll').onclick = async () => {
     const ok = await confirmBox({ title: 'Вийти на всіх пристроях?', text: 'Вхід адміністратора скинеться на всіх телефонах і компʼютерах, включно з цим. Знадобиться знову натиснути «Увійти через Google».', ok: 'Вийти всюди', danger: true });
     if (!ok) return openAccess(false);
-    try { await api('logoutAll'); } catch (er) {}
+    try { await api('logoutAll'); } catch (er) { toast('Не вдалося вийти на інших пристроях: ' + (er.message || 'немає звʼязку') + '. Спробуйте ще раз.'); return openAccess(false); }
     SESSION = null; store.set('rodovid-session', null); me = null; P = {}; render(); panel.hidden = true; showGate('Ви вийшли на всіх пристроях.');
   };
   $('#na').onsubmit = async e => {
@@ -2951,7 +3008,7 @@ function openBackup() {
   };
   $('#bRestore').onclick = () => $('#bFile').click();
   $('#bFile').onchange = async e => {
-    const f = e.target.files[0]; if (!f) return;
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;   // той самий файл можна вибрати ще раз
     let data; try { data = JSON.parse(await f.text()); } catch (er) { return toast('Це не файл відновлення Родоводу'); }
     if (!data || data.app !== 'rodovid') return toast('Це не файл відновлення Родоводу');
     const ok = await confirmBox({ title: 'Відновити дерево з файлу?', text: `Поточне дерево буде замінено даними з файлу (${(data.people || []).length} осіб). Перед цим поточний стан автоматично збережеться на Диску.`, ok: 'Відновити', danger: true });
@@ -3014,7 +3071,7 @@ function upcoming(days = 30) {
     }
   });
   Object.values(marriagesOf(P)).forEach(m => {
-    const f = parseFull(m.from); if (!f || m.end === 'divorce' || f.m < 1 || f.m > 12) return;
+    const f = parseFull(m.from); if (!f || m.end || m.to || f.m < 1 || f.m > 12) return;   // шлюб завершився — річницю не святкуємо
     const occ = nextOcc(f, today), n = occ.getFullYear() - f.y;
     if (n > 0) add(occ, [m.a, m.b], `${n} ${plural(n)} від весілля`, 'wed');
   });
@@ -3025,7 +3082,7 @@ function roundYears() {
   const Y = new Date().getFullYear(), out = [];
   Object.values(P).forEach(p => {
     const by = yr(p.born), dy = yr(p.died);
-    if (by) { const n = Y - by; if (n > 0 && n % 10 === 0) out.push({ ids: [p.id], n, text: p.died ? `${n} років від народження` : `цього року ${p.sex === 'f' ? 'їй' : 'йому'} ${n}` }); }
+    if (by) { const n = Y - by; if (n > 0 && n % 10 === 0) out.push({ ids: [p.id], n, text: p.died || n > 110 ? `${n} років від народження` : `цього року ${p.sex === 'f' ? 'їй' : 'йому'} ${n}` }); }
     if (dy) { const n = Y - dy; if (n > 0 && n % 10 === 0) out.push({ ids: [p.id], n, text: `${n} років памʼяті` }); }
   });
   return out.sort((a, b) => b.n - a.n);
@@ -3243,6 +3300,7 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(recenter);
    Поки людина заповнює форму чи завантажує фото — не чіпаємо, зміни підтягнуться після. */
 let polling = false;
 async function poll() {
+  if (unsynced) { flush(); return; }   // спершу дозберегти своє, а вже потім підтягувати чуже
   if (polling || !me || preview || document.hidden || editing || uploading || lb || $('#modalRoot').innerHTML) return;
   polling = true;
   try { const r = await api('ping'); if (r.version !== version) { await loadData(); toast('Дерево оновлено — є зміни від інших'); } } catch (e) {}
@@ -3252,20 +3310,27 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261205171427';
+const BUILD = '20261205172419';
+let newVerDismissed = false;   // «Пізніше» — до наступного відкриття сторінки не нагадуємо
 async function checkBuild() {
-  if (document.hidden || !$('#newVer').hidden) return;
+  if (newVerDismissed || document.hidden || !$('#newVer').hidden) return;
   try {
     const t = await (await fetch(location.pathname + '?nv=' + Date.now(), { cache: 'no-store' })).text();
     const m = t.match(/const BUILD = '([^']+)'/);
     if (m && m[1] !== BUILD) $('#newVer').hidden = false;
   } catch (e) {}
 }
-$('#newVerBtn').onclick = () => { location.reload(); };
+$('#syncBtn').onclick = () => flush();
+// «Оновити» не стирає незбережене: відкрита форма чи правка, що ще не дійшла до сервера, — спершу її
+$('#newVerBtn').onclick = () => {
+  if (editing) return toast('Спершу збережіть або закрийте форму, потім оновіть');
+  if (unsynced) return toast('Ще не всі зміни збережені — дочекайтесь інтернету');
+  location.reload();
+};
+$('#newVerX').onclick = () => { $('#newVer').hidden = true; newVerDismissed = true; };
 setInterval(checkBuild, 300000);
 setTimeout(checkBuild, 5000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 async function boot() {
   if (!API_URL) { gateHtml(`<div class="logo big">${ic('tree')}</div><h2>Родовід</h2><p>Сайт ще налаштовується.</p>`); return; }
   if (!KEY && !SESSION) return showGate();
