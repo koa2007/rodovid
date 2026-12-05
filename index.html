@@ -2295,7 +2295,8 @@ function renderForm(p) {
   const g = $('#f-given'); g.focus();
   $('#f-check').onchange = () => { $('#f-check-wrap').hidden = !$('#f-check').checked; if ($('#f-check').checked) $('#f-checkNote').focus(); };
   ['born', 'died', 'nmfrom', 'nmto'].forEach(k => { if ($('#f-' + k)) wireDate(k); });
-  $('#editForm').onsubmit = e => {
+  formInit = formSig();
+  $('#editForm').onsubmit = async e => {
     e.preventDefault();
     if (P[p.id] && P[p.id] !== p) p = P[p.id];
     const val = id => $(id).value.trim();
@@ -2303,6 +2304,13 @@ function renderForm(p) {
     ['born', 'died'].forEach(k => { $('#f-' + k).value = maskDate($('#f-' + k).value, $('#yo-' + k).checked); });
     if (!checkDates()) return;
     if ($('#f-nmfrom') && !checkDatePair('nmfrom', 'nmto', 'Кінець раніше за початок')) return;
+    // новий чоловік/дружина при чинному шлюбі — питаємо, чим той завершився (інакше два шлюби «Зараз»)
+    let ends = [];
+    if (editNew && editKind === 'spouse' && P[editBase]) {
+      ends = await endOtherCurrent(editBase, p.id, { from: val('#f-nmfrom'), to: val('#f-nmto'), end: $('#nm-end').value, kind: $('#nm-kind').value });
+      if (ends === null) return;
+      if (P[p.id] && P[p.id] !== p) p = P[p.id];
+    }
     if (!editNew) snap();
     // «Грига Вадим Андрійович» у полі імені при прізвищі «Грига» — прізвище з імені прибираємо, щоб не дублювалось на картці
     let given = val('#f-given').replace(/\s+/g, ' ');
@@ -2312,6 +2320,7 @@ function renderForm(p) {
       born: val('#f-born'), bplace: val('#f-bplace'), died: val('#f-died'), dplace: val('#f-dplace'), note: $('#f-note').value.trim(), priv: $('#f-priv').checked, check: $('#f-check').checked, checkNote: $('#f-check').checked ? $('#f-checkNote').value.trim() : '' });
     if (editNew && editKind === 'spouse' && P[editBase]) {
       setMar(editBase, p.id, { from: val('#f-nmfrom'), to: val('#f-nmto'), end: $('#nm-end').value, kind: $('#nm-kind').value });
+      ends.forEach(([x, y, en]) => setMar(x, y, { end: en }));
       const role = P[editBase].sex === 'f' ? 'father' : 'mother';
       document.querySelectorAll('[data-sk]').forEach(c => { const k = P[c.dataset.sk]; if (c.checked && k && !P[k[role]]) k[role] = p.id; });
     }
@@ -2322,6 +2331,14 @@ function renderForm(p) {
     if (wasNew && (LAYOUT[vkey()] || {})[p.id]) saveLayout();   // зсув нового родича (поруч із тим, від кого додали) — запамʼятати
     renderPanel(); centerOn(p.id); toast(wasNew && parentStub ? 'Додано. Також зʼявився «Батько» — впишіть його імʼя, коли знатимете' : wasNew ? 'Людину додано' : 'Зміни збережено'); parentStub = null;
   };
+}
+/* Що введено у формі — щоб хрестик чи Esc не викидали заповнене мовчки. */
+let formInit = '';
+const formSig = () => { const f = $('#editForm'); return f ? [...f.elements].map(el => el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value).join('') : ''; };
+const formDirty = () => editing && $('#editForm') && formSig() !== formInit;
+async function cancelEditAsk() {
+  if (formDirty() && !(await confirmBox({ title: 'Відкинути зміни?', text: 'Те, що ви ввели у формі, не збережеться.', ok: 'Відкинути', danger: true, no: 'Повернутись до форми' }))) return;
+  cancelEdit();
 }
 function cancelEdit() {
   if (editNew) { const s = undo.pop(); if (s) P = JSON.parse(s); selected = editBase; }
@@ -2340,7 +2357,7 @@ panel.addEventListener('click', async e => {
   if (act === 'avatar') openAvatar(p.id);
   if (act === 'self') setSelf(p.id);
   if (act === 'edit') { editing = true; editNew = false; renderPanel(); }
-  if (act === 'cancel') cancelEdit();
+  if (act === 'cancel') { if (a.classList.contains('closep')) cancelEditAsk(); else cancelEdit(); }   // «Скасувати» — свідомо; хрестик — перепитуємо, якщо щось введено
   if (act === 'pick') $('#filePick').click();
   if (act === 'del') {
     const ok = await confirmBox({ title: 'Видалити людину?', text: `${fullName(p)} зникне з дерева разом зі своїми фото, звʼязки з родичами розірвуться. Повернути можна в журналі змін.`, ok: 'Видалити', danger: true });
@@ -3030,7 +3047,7 @@ $('#previewExit').onclick = endPreview;
 document.addEventListener('keydown', e => {
   if ($('#ov') || !$('#gate').hidden) return;
   if (lb) { if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); if (e.key === 'Escape') closeLb(); return; }
-  if (e.key === 'Escape' && !$('#modalRoot').innerHTML && !panel.hidden) { if (editing) cancelEdit(); else { panel.hidden = true; selected = null; render(); } }
+  if (e.key === 'Escape' && !$('#modalRoot').innerHTML && !panel.hidden) { if (editing) cancelEditAsk(); else { panel.hidden = true; selected = null; render(); } }
 });
 
 /* ---------- найближчі дати ---------- */
@@ -3312,7 +3329,7 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261205172910';
+const BUILD = '20261205173108';
 let newVerDismissed = false;   // «Пізніше» — до наступного відкриття сторінки не нагадуємо
 async function checkBuild() {
   if (newVerDismissed || document.hidden || !$('#newVer').hidden) return;
