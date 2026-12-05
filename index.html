@@ -2833,7 +2833,7 @@ async function openAccess(refetch = true) {
     <header><h2 id="aT">Доступи</h2><button class="x" type="button" id="aX" aria-label="Закрити">${ic('x')}</button></header>
     <div class="body"><p class="empty">Кожен родич отримує власне посилання. Відкликане посилання перестає працювати одразу.</p>
       <div class="acc">${rows || '<p class="empty">Посилань ще немає. Створіть перше нижче.</p>'}</div>
-      <form class="newlink" id="nl"><input type="text" id="nl-name" placeholder="Імʼя родича, напр. Тітка Галя" aria-label="Імʼя родича" maxlength="60">
+      <form class="newlink" id="nl"><input type="text" id="nl-name" placeholder="Імʼя, напр. Тітка Галя" aria-label="Імʼя родича" maxlength="60">
         <select id="nl-who" aria-label="Хто це на дереві">${whoOpts('').replace('— не вказано —', 'Хто це на дереві?')}</select>
         <select id="nl-role" aria-label="Що може"><option value="viewer">лише переглядати</option><option value="editor">переглядати й дописувати</option></select>
         <button class="btn primary" type="submit">Створити посилання</button></form>
@@ -3382,7 +3382,7 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261205182300';
+const BUILD = '20261205182621';
 let newVerDismissed = false;   // «Пізніше» — до наступного відкриття сторінки не нагадуємо
 async function checkBuild() {
   if (newVerDismissed || document.hidden || !$('#newVer').hidden) return;
