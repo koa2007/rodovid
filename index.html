@@ -453,6 +453,12 @@ fieldset.fld{border:0;padding:0;margin:0}
 .hchip button{border:0;background:none;color:inherit;width:22px;height:22px;border-radius:50%;font-size:16px;line-height:1}
 .hchip button:hover{background:rgba(229,72,77,.16)}
 .hcheck{display:flex;gap:6px;align-items:center}
+.acc-row .meta{overflow-wrap:anywhere}
+label.meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.acc-row .meta select,.hide-row select{min-width:0;max-width:100%}
+.hchip{max-width:100%;flex-wrap:wrap;white-space:normal}
+.hchip select{max-width:100%;min-width:0}
+.modal select{max-width:100%}
 .hcheck input{accent-color:var(--accent)}
 .acc-row .meta select{border:0;background:var(--card);border-radius:8px;padding:4px 6px;font-weight:600;max-width:100%;font-size:inherit}
 /* рядок доступу: аватар | усе інше; кнопки — окремим рядком під полями (раніше налазили на імʼя) */
@@ -822,7 +828,7 @@ async function loadData(first) {
   if (selected && !P[selected]) { selected = null; panel.hidden = true; editing = false; editNew = false; }
   applyRoleUi(); render(); refreshDatesBadge(); refreshChecks();
   if (selected && !editing) renderPanel();
-  if (first) { hideGate(); requestAnimationFrame(() => focus && centerOn(focus, .85, true)); greetToday(); maybeInstallBar(); }
+  if (first) { hideGate(); requestAnimationFrame(() => focus && centerOn(focus, K0, true)); greetToday(); maybeInstallBar(); }
 }
 
 /* ---------- збереження: зміни шукаємо порівнянням «до» і «після» ---------- */
@@ -1277,13 +1283,13 @@ const avSrc = q => q.avatar ? 'data:image/jpeg;base64,' + q.avatar : (() => { co
 const AV_BOX = 280, AV_OUT = 192, AV_PAD = 14;
 function openAvatar(id) {
   const p = P[id]; if (!p || !can()) return;
-  let img = null, k = 1, ox = 0, oy = 0, busy = false;
+  let img = null, k = 1, ox = 0, oy = 0, busy = false, dirty = false;
   const album = p.photos.filter(ph => ph.id && ph.fileId);
   const ov = openModal(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="avT"><header><h2 id="avT">Фото профілю</h2></header>
     <div class="body av-body">
       <div class="av-stage" id="avStage" tabindex="0" aria-label="Фото в колі: стрілки — посунути, плюс і мінус — наблизити"><canvas id="avCv" width="${AV_BOX * 2}" height="${AV_BOX * 2}"></canvas><div class="av-ring"></div><p class="av-empty" id="avEmpty">Завантажте фото або оберіть з альбому</p></div>
       <label class="av-zoom" for="avZ"><svg class="i"><use href="#i-minus"/></svg><input type="range" id="avZ" min="1" max="5" step="0.01" value="1" aria-label="Наблизити"><svg class="i"><use href="#i-plus"/></svg></label>
-      <p class="hint" style="margin:0;text-align:center">Перетягніть фото, щоб обличчя було в колі. Повзунок чи колесо миші — ближче або далі.</p>
+      <p class="hint" style="margin:0;text-align:center">${TOUCH ? 'Посуньте фото пальцем, щоб обличчя було в колі. Двома пальцями чи повзунком — ближче або далі.' : 'Перетягніть фото, щоб обличчя було в колі. Повзунок чи колесо миші — ближче або далі.'}</p>
       <div class="av-src"><button class="btn" type="button" id="avUp"><svg class="i"><use href="#i-img"/></svg>Завантажити фото</button>${album.map(ph => `<button type="button" class="av-th" data-ph="${ph.id}" title="Взяти з альбому" aria-label="Взяти фото з альбому">${ph.thumb || ph.mini ? `<img src="${ph.thumb || ph.mini}" alt="">` : ''}</button>`).join('')}</div>
       <input type="file" id="avFile" accept="image/*" hidden>
     </div>
@@ -1301,20 +1307,29 @@ function openAvatar(id) {
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
     ctx.drawImage(img, c + ox * f - img.width * s / 2, c + oy * f - img.height * s / 2, img.width * s, img.height * s);
   };
-  const draw = () => { clamp(); cx.clearRect(0, 0, cv.width, cv.height); if (img) paint(cx, cv.width, false); $('#avEmpty').hidden = !!img; $('#avOk').disabled = !img; };
-  const setK = v => { k = Math.max(1, Math.min(5, v)); $('#avZ').value = k; draw(); };
-  const use = src => new Promise((res, rej) => { const im = new Image(); im.onload = () => { img = im; k = 1; ox = 0; oy = 0; $('#avZ').value = 1; draw(); res(); }; im.onerror = rej; im.src = src; });
+  const draw = () => { clamp(); cx.clearRect(0, 0, cv.width, cv.height); if (img) paint(cx, cv.width, false); $('#avEmpty').hidden = !!img; $('#avOk').disabled = !img || !dirty; };
+  const setK = v => { k = Math.max(1, Math.min(5, v)); $('#avZ').value = k; dirty = true; draw(); };
+  const use = (src, fresh = true) => new Promise((res, rej) => { const im = new Image(); im.onload = () => { img = im; k = 1; ox = 0; oy = 0; dirty = fresh; $('#avZ').value = 1; draw(); res(); }; im.onerror = rej; im.src = src; });
   $('#avZ').oninput = e => setK(+e.target.value);
   st.addEventListener('wheel', e => { e.preventDefault(); if (img) setK(k * Math.exp(-e.deltaY * .0015)); }, { passive: false });
-  let drag = null;
-  st.addEventListener('pointerdown', e => { if (!img) return; st.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, ox, oy }; st.classList.add('grab'); });
-  st.addEventListener('pointermove', e => { if (!drag) return; ox = drag.ox + e.clientX - drag.x; oy = drag.oy + e.clientY - drag.y; draw(); });
-  const up = () => { drag = null; st.classList.remove('grab'); };
+  // один палець чи миша — посунути; два пальці — наблизити (щипок)
+  let drag = null; const pts = new Map(); let pinch = null;
+  st.addEventListener('pointerdown', e => {
+    if (!img) return; st.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, k }; drag = null; }
+    else { drag = { x: e.clientX, y: e.clientY, ox, oy }; st.classList.add('grab'); }
+  });
+  st.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pts.size >= 2) { const [a, b] = [...pts.values()]; setK(pinch.k * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); return; }
+    if (!drag) return; ox = drag.ox + e.clientX - drag.x; oy = drag.oy + e.clientY - drag.y; dirty = true; draw();
+  });
+  const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; drag = null; st.classList.remove('grab'); };
   st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
   st.addEventListener('keydown', e => {
     if (!img) return;
     const m = { ArrowLeft: [8, 0], ArrowRight: [-8, 0], ArrowUp: [0, 8], ArrowDown: [0, -8] }[e.key];
-    if (m) { e.preventDefault(); ox += m[0]; oy += m[1]; draw(); }
+    if (m) { e.preventDefault(); ox += m[0]; oy += m[1]; dirty = true; draw(); }
     else if (e.key === '+' || e.key === '=') setK(k * 1.1);
     else if (e.key === '-') setK(k / 1.1);
   });
@@ -1353,8 +1368,10 @@ function openAvatar(id) {
   $('#avNo').onclick = () => closeModal();
   ov.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeModal(); } });
   // фото профілю ще немає — одразу підставляємо головне фото альбому, щоб лише підправити в колі
+  // уже є фото профілю — показуємо його (лише подивитись чи взяти інше); немає — головне фото альбому, щоб підправити
   const m = album.find(x => x === p.photos[p.main]) || album[0], mb = m && ov.querySelector(`[data-ph="${m.id}"]`);
-  if (mb && !p.avatar) mb.click(); else st.focus();
+  if (p.avatar) { use('data:image/jpeg;base64,' + p.avatar, false); st.focus(); }
+  else if (mb) mb.click(); else $('#avUp').focus();
 }
 
 /* Імʼя, по батькові й прізвище — окремими рядками; задовгий рядок зменшується, щоб влізти цілком (до 10 px), і лише потім обрізається. */
@@ -1560,6 +1577,8 @@ function animateTo(T) {
     if (t < 1) anim = requestAnimationFrame(step); };
   anim = requestAnimationFrame(step);
 }
+/* Масштаб «по центру»: на вузькому екрані (телефон) менший, щоб поруч було видно родичів, а не одну картку. */
+const K0 = innerWidth < 600 ? .6 : .85;
 function centerOn(id, k = V.k, instant = false) {
   const p = L && L.pos.get(id); if (!p) return false;
   const b = viewBox(); const midY = b.top + (b.h - b.top) / 2;
@@ -1920,7 +1939,7 @@ $('#vMenu').addEventListener('keydown', e => {
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); its[(i + (e.key === 'ArrowDown' ? 1 : its.length - 1)) % its.length].focus(); }
 });
 document.addEventListener('pointerdown', e => { if (!$('#vMenu').hidden && !e.target.closest('#vMenu,#zView')) closeViewMenu(); }, true);
-$('#zFocus').onclick = () => L && centerOn(selected && L.pos.has(selected) ? selected : focus, .85);
+$('#zFocus').onclick = () => L && centerOn(selected && L.pos.has(selected) ? selected : focus, K0);
 /* text size: remembered per viewer */
 const FS = [.85, 1, 1.2, 1.4, 1.65], FS_BASE = 1.1;
 let fsI = 1;
@@ -1995,7 +2014,7 @@ const myId = () => (P[selfId] && selfId) || (me && P[me.start] && me.start) || '
 function goMe() {
   const id = myId();
   if (!id) return pickSelf();
-  if (id === focus) { centerOn(id, .85); return; }
+  if (id === focus) { centerOn(id, K0); return; }
   setFocus(id);
 }
 function setSelf(id) {
@@ -3066,18 +3085,23 @@ const TA = {   // спільні шматки для схематичних ка
   arrow: d => `<path class="ta-arrow" d="${d}" marker-end="url(#taHead)"/>`,
   dot: (x, y) => `<circle class="ta-dot" cx="${x}" cy="${y}" r="6"/>`,
 };
+/* Телефон чи планшет (палець, а не миша) — підказки інші: перетягування карток там немає, дерево рухає палець. */
+const TOUCH = matchMedia('(pointer: coarse)').matches;
 const TOUR = [
   { all: true, h: 'Як рухатись по дереву',
     t: 'Тягніть фон мишею — дерево рухається. Колесо миші — ближче чи далі. Клік по картці відкриває її, подвійний клік будує дерево від цієї людини.',
+    tt: 'Тягніть дерево пальцем. Двома пальцями — ближче чи далі. Торкніться картки — вона відкриється; торкніться двічі — дерево побудується від цієї людини.',
     art: () => TA.card(40, 40) + TA.card(188, 40) + TA.card(114, 100) + `<path class="ta-line" d="M132 60H188M155 60C155 80 160 90 160 100"/>` + TA.arrow('M260 120c18-10 22-30 10-46') + `<g class="ta-hand" transform="translate(262,118)"><path d="M0 0l8 18 3-7 7-3z"/></g>` },
   { all: true, h: 'Своє розташування карток',
     t: 'Візьміть картку мишею й покладіть на вільне місце — вона там і залишиться, лінії підтягнуться. Затисніть Shift — переїде вся родина: подружжя, діти, онуки. Так кожен складає дерево під себе, іншим ваше розташування не заважає. Кнопка «Автоматично» внизу повертає як було, а «Вигляд» — перебудовує дерево: охайно, від прародича, з вами посередині або віялом предків.',
+    tt: 'Кнопка «Вигляд» внизу (значок гілочки) перебудовує дерево: охайно, від прародича, з вами посередині або віялом предків. Переставляти картки руками можна мишею на компʼютері — так кожен складає дерево під себе.',
     art: () => TA.card(30, 70, '', 'ta-ghost') + TA.arrow('M126 90C170 90 180 50 214 46') + TA.card(212, 26) },
-  { edit: true, h: 'Батьки й діти',
+  { edit: true, mouse: true, h: 'Батьки й діти',
     t: 'Під лінією батьків є кружок — потягніть його на лінію між двома людьми, і діти стануть спільними для цієї пари. Наведіть мишу на лінію «батьки → дитина»: за кружки на її кінцях лінію можна перечепити до іншої людини або відʼєднати.',
     // дитина привʼязана лише до батька; кружок під батьком тягнемо на лінію між батьком і матірʼю
     art: () => TA.card(24, 20) + TA.card(224, 20) + `<path class="ta-hl" d="M116 40H224"/>` + TA.card(124, 100) + `<path class="ta-line" d="M70 60C70 85 170 75 170 100"/>` + TA.dot(70, 76) + TA.arrow('M80 80C120 90 150 70 166 48') },
   { edit: true, h: 'Подружжя',
+    tt: 'Торкніться лінії між подружжям — відкриються дати шлюбу, «Цивільний шлюб», як завершився. Додати дитину, брата чи дружину — у картці людини, внизу: «Додати родича».',
     t: 'Клік по лінії між подружжям — дати шлюбу, «Цивільний шлюб», як завершився. Кінець цієї лінії можна потягнути на іншу людину (шлюб буде з нею) або на вільне місце (прибрати шлюб). Картку дружини чи чоловіка можна поставити ліворуч або праворуч.',
     art: () => TA.card(30, 40) + TA.card(170, 40) + `<path class="ta-line" d="M122 60H170"/>` + TA.dot(160, 60) + TA.arrow('M164 70C190 110 230 118 250 112') + TA.card(234, 104, '', 'ta-target') },
   { edit: true, h: 'Помилились — не страшно',
@@ -3085,11 +3109,11 @@ const TOUR = [
     art: () => `<g class="ta-undo" transform="translate(112,34)"><rect width="56" height="44" rx="12"/><path d="M20 26l-7-7 7-7M13 19h17a8 8 0 0 1 0 16h-5" /></g>` + TA.card(190, 36) + `<circle class="ta-chk" cx="272" cy="44" r="5"/>` + `<text class="ta-cap" x="140" y="104" text-anchor="middle">Скасувати</text><text class="ta-cap" x="236" y="104" text-anchor="middle">Потрібно перевірити</text>` },
 ];
 function openTour(i = 0) {
-  const steps = TOUR.filter(s => s.all || (s.edit && can())), n = steps.length, st = steps[i];
+  const steps = TOUR.filter(s => (s.all || (s.edit && can())) && !(TOUCH && s.mouse)), n = steps.length, st = steps[i];
   const ov = openModal(`<div class="modal tour" role="dialog" aria-modal="true" aria-labelledby="tT">
     <header><h2 id="tT">${st.h}</h2><button class="x" type="button" id="tX" aria-label="Закрити">${ic('x')}</button></header>
     <div class="body"><svg class="tour-art" viewBox="0 0 340 150" role="img" aria-hidden="true"><defs><marker id="taHead" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ta-head"/></marker></defs>${st.art()}</svg>
-      <p class="tour-t">${st.t}</p></div>
+      <p class="tour-t">${TOUCH && st.tt ? st.tt : st.t}</p></div>
     <footer><span class="tour-dots">${steps.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</span>
       ${i ? '<button class="btn" type="button" id="tPrev">Назад</button>' : ''}<button class="btn primary" type="button" id="tNext">${i < n - 1 ? 'Далі' : 'Зрозуміло'}</button></footer></div>`, finishTour);
   $('#tX').onclick = () => { closeModal(); finishTour(); };
@@ -3228,7 +3252,7 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261204174148';
+const BUILD = '20261205171427';
 async function checkBuild() {
   if (document.hidden || !$('#newVer').hidden) return;
   try {
