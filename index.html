@@ -459,6 +459,8 @@ fieldset.fld{border:0;padding:0;margin:0}
 .hcheck{display:flex;gap:6px;align-items:center}
 .acc-row .meta{overflow-wrap:anywhere}
 label.meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+label.meta.hcheck{flex-wrap:nowrap;align-items:flex-start}
+label.meta.hcheck input{margin-top:2px;flex:none}
 .acc-row .meta select,.hide-row select{min-width:0;max-width:100%}
 .hchip{max-width:100%;flex-wrap:wrap;white-space:normal}
 .hchip select{max-width:100%;min-width:0}
@@ -3310,7 +3312,7 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261205172601';
+const BUILD = '20261205172741';
 let newVerDismissed = false;   // «Пізніше» — до наступного відкриття сторінки не нагадуємо
 async function checkBuild() {
   if (newVerDismissed || document.hidden || !$('#newVer').hidden) return;
