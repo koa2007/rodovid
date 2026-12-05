@@ -780,7 +780,7 @@ const device = () => /iPad|Tablet/i.test(navigator.userAgent) ? 'планшет'
 const ERR = {
   forbidden: 'У вас немає прав на цю дію.', busy: 'Сервер зайнятий, спробуйте ще раз.',
   server: 'Помилка на сервері. Спробуйте ще раз.', not_admin: 'Цей Google-акаунт не є адміністратором родоводу.',
-  bad_token: 'Google не підтвердив вхід. Спробуйте ще раз.', login_not_ready: 'Вхід адміністратора ще не налаштовано.'
+  bad_token: 'Google не підтвердив вхід. Спробуйте ще раз.', login_failed: 'Не вдалося увійти. Перевірте, що обрали Google-акаунт адміністратора родоводу, і спробуйте ще раз.', login_not_ready: 'Вхід адміністратора ще не налаштовано.'
 };
 class ApiError extends Error { constructor(code, msg) { super(msg || code); this.code = code; } }
 async function api(action, body = {}) {
@@ -837,10 +837,21 @@ async function loadData(first) {
   me = d.me; realRole = me.role; if (!preview) role = realRole; version = d.version; backupSettings = d.backup || null;
   if (!preview) { applyServerPrefs(me.prefs || {}); if (!tourDone && !tourAsked) { tourAsked = true; setTimeout(() => { if (!$('#modalRoot').innerHTML && !editing) openTour(); }, 900); } if (me.layout) { LAYOUT = Object.fromEntries(Object.entries(me.layout).filter(([k]) => /^[tcm]-/.test(k)));   /* зсуви під стару розкладку не беремо */ store.set('rodovid-layout', JSON.stringify(LAYOUT)); } }
   // чернетку нової людини (форма відкрита) переносимо в нові дані — інакше введене пропало б разом зі старим P
-  const draft = editing && editNew && selected && P[selected];
+  const draft = editing && editNew && selected && P[selected], stub = draft && parentStub && P[parentStub];
+  const kept = draft && P[editBase] ? { father: P[editBase].father, mother: P[editBase].mother } : null;
   P = fromServer(d);
+  undo = [];   // знімки до перезавантаження застаріли: відновлення з них затерло б свіжі чужі правки (круг 16)
   SRV = JSON.stringify(P); pendText = []; if (unsynced) setUnsynced(false);   // підтягнули з сервера — на екрані тепер саме те, що там
-  if (draft && !P[draft.id]) P[draft.id] = draft;
+  if (draft && !P[draft.id]) {
+    P[draft.id] = draft;
+    if (stub && !P[stub.id]) P[stub.id] = stub;
+    const b = P[editBase];
+    if (b && kept) {   // повертаємо звʼязки чернетки: «Додати батька/матір», заготовка «Батько», чоловік чи дружина
+      ['father', 'mother'].forEach(f => { if (!b[f] && (kept[f] === draft.id || (stub && kept[f] === stub.id))) b[f] = kept[f]; });
+      if (editKind === 'spouse' && !b.spouses.includes(draft.id)) b.spouses.push(draft.id);
+    }
+    (draft.spouses || []).forEach(s => { if (P[s] && !P[s].spouses.includes(draft.id)) P[s].spouses.push(draft.id); });
+  }
   stampOf = {}; Object.values(P).forEach(p => { stampOf[p.id] = p.updated || ''; });
   const saved = store.get('rodovid-focus');
   if (!P[focus]) focus = (P[saved] && saved) || (P[me.start] && me.start) || Object.keys(P)[0] || null;
@@ -888,7 +899,12 @@ let saving = Promise.resolve(), stampOf = {};
 /* Збереження. SRV — стан, який сервер уже підтвердив. Кожна відправка шле різницю «SRV → те, що на екрані», тож правка,
    яка не пройшла через звʼязок, не губиться: піде повтором або разом із наступною (раніше — лишалась лише на екрані, круг 15–16).
    Кожна дія спочатку робить snap() (для «Скасувати» у формі), змінює P і викликає log(текст). */
-let SRV = '{}', pendText = [], unsynced = false;
+let SRV = '{}', pendText = [], unsynced = false, inflight = 0, lastTry = null;
+const opId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => (b % 36).toString(36)).join('');
+function applyStamps(r) {
+  version = r.version;
+  Object.keys(r.stamps || {}).forEach(id => { stampOf[id] = r.stamps[id]; if (P[id]) P[id].updated = r.stamps[id]; });
+}
 /* Чернетку нової людини (форма ще відкрита) не відправляємо: прибираємо її й посилання на неї з копії для порівняння. */
 function stripDraft(obj) {
   const d = editing && editNew && selected; if (!d || !obj[d]) return obj;
@@ -901,15 +917,23 @@ function setUnsynced(on) {
 }
 function log(text) { pendText.push(text); return flush(); }
 function flush() {
+  inflight++;
   const job = saving.then(async () => {
-    if (preview) return null;   // «Як бачить» — лише перегляд: на екрані урізане дерево, порівнювати з ним не можна
+    if (preview) return 'skip';   // «Як бачить» — лише перегляд: на екрані урізане дерево, порівнювати з ним не можна
+    // минула відправка загубила відповідь (обрив): повторюємо ТУ САМУ з тим самим opId — сервер не застосує її вдруге
+    if (lastTry) {
+      const t = lastTry, r0 = await api('commit', t.body);
+      applyStamps(r0); SRV = t.state; pendText = pendText.slice(t.n); lastTry = null;
+    }
     const base = JSON.parse(SRV), cur = stripDraft(JSON.parse(JSON.stringify(P))), changes = diff(base, cur);
-    if (Object.keys(changes).every(k => !changes[k].length)) { pendText = []; return null; }
-    const text = pendText.join('; ').slice(0, 200) || 'Зміни';
+    const n = pendText.length;
+    if (Object.keys(changes).every(k => !changes[k].length)) { pendText = pendText.slice(n); return null; }
+    const text = pendText.slice(0, n).join('; ').slice(0, 200) || 'Зміни';
     // «base» — коли людину востаннє змінювали на сервері; якщо відтоді її змінив хтось інший, сервер не затре його правку
     changes.people.forEach(r => { if (base[r.id]) r.base = stampOf[r.id] || ''; });
     const del = changes.peopleDel.filter(id => stampOf[id]); if (del.length) changes.delBase = Object.fromEntries(del.map(id => [id, stampOf[id]]));
-    const send = extra => api('commit', Object.assign({ text, changes }, extra));
+    const body = { text, changes, opId: opId() }, state = JSON.stringify(cur);
+    const send = extra => { lastTry = { body: Object.assign({}, body, extra), state, n }; return api('commit', lastTry.body); };
     let r;
     try { r = await send(); }
     catch (e) {
@@ -919,21 +943,22 @@ function flush() {
     if (!ok) throw new ApiError('cancel', 'Зміну скасовано, нічого не збережено');
       r = await send({ confirmExpose: true });
     }
-    SRV = JSON.stringify(cur); pendText = [];
+    lastTry = null; SRV = state; pendText = pendText.slice(n);   // тексти правок, зроблених поки летів запрос, лишаються для наступної
     return r;
   });
   saving = job.then(r => {
+    if (r === 'skip') return;
     if (unsynced) setUnsynced(false);
     if (!r) return;
-    version = r.version;
-    Object.keys(r.stamps || {}).forEach(id => { stampOf[id] = r.stamps[id]; if (P[id]) P[id].updated = r.stamps[id]; });
+    applyStamps(r);
     refreshDatesBadge(); refreshChecks();
   })
     .catch(e => {
       // немає звʼязку — правка лишається на екрані й піде, щойно зʼявиться інтернет (не перезавантажуємо: інакше вона б зникла)
       if (e.code === 'offline') { setUnsynced(true); return; }
-      fail(e); pendText = []; return loadData().catch(() => {});
-    });
+      lastTry = null; fail(e); pendText = []; return loadData().catch(() => {});
+    })
+    .finally(() => { inflight--; });
   return saving;
 }
 window.addEventListener('online', () => { if (unsynced) flush(); });
@@ -2340,8 +2365,15 @@ async function cancelEditAsk() {
   if (formDirty() && !(await confirmBox({ title: 'Відкинути зміни?', text: 'Те, що ви ввели у формі, не збережеться.', ok: 'Відкинути', danger: true, no: 'Повернутись до форми' }))) return;
   cancelEdit();
 }
+/* Прибрати людину з дерева на екрані разом із посиланнями на неї. */
+function dropLocal(id) {
+  if (!P[id]) return;
+  Object.values(P).forEach(q => { if (q.father === id) q.father = null; if (q.mother === id) q.mother = null; q.spouses = (q.spouses || []).filter(s => s !== id); if (q.mar) delete q.mar[id]; });
+  delete P[id];
+}
 function cancelEdit() {
-  if (editNew) { const s = undo.pop(); if (s) P = JSON.parse(s); selected = editBase; }
+  // нова людина: прибираємо чернетку (і заготовку «Батько»), а не відновлюємо знімок — він міг застаріти після перезавантаження
+  if (editNew) { undo.pop(); if (selected) dropLocal(selected); if (parentStub) dropLocal(parentStub); selected = editBase; }
   editing = false; editNew = false; parentStub = null; render(); renderPanel();
 }
 panel.addEventListener('click', async e => {
@@ -2365,6 +2397,7 @@ panel.addEventListener('click', async e => {
     snap(); const name = fullName(p);
     Object.values(P).forEach(q => { if (q.father === p.id) q.father = null; if (q.mother === p.id) q.mother = null; q.spouses = (q.spouses || []).filter(s => s !== p.id); if (q.mar) delete q.mar[p.id]; });
     const next = p.father || p.mother || spousesOf(p.id)[0] || (kidsOf(p.id)[0] || {}).id;
+    Object.values(P).forEach(o => (o.photos || []).forEach(ph => { if ((ph.tags || []).includes(p.id)) ph.tags = ph.tags.filter(x => x !== p.id); }));
     delete P[p.id];
     if (focus === p.id) focus = next && P[next] ? next : Object.keys(P)[0];
     selected = null; panel.hidden = true; log('Видалено: ' + name); render(); toast('Видалено: ' + name);
@@ -2512,7 +2545,7 @@ function drawLb() {
     <div class="lb-img">${n > 1 ? `<button class="lb-nav prev" type="button" data-l="prev" aria-label="Попереднє фото">${ic('left')}</button>` : ''}
       <img src="${ph.src}" data-fid="${ph.fileId}" alt="${esc(ph.cap)}">
       ${n > 1 ? `<button class="lb-nav next" type="button" data-l="next" aria-label="Наступне фото">${ic('right')}</button>` : ''}</div>
-    <div class="lb-bot">${ed ? `<input type="text" id="lb-cap" value="${esc(ph.cap)}" placeholder="Підпис: де, коли, з якої нагоди" aria-label="Підпис до фото">` : `<p>${esc(ph.cap)}</p>`}${tagsHtml}</div></div>`;
+    <div class="lb-bot">${ed ? `<input type="text" id="lb-cap" maxlength="300" value="${esc(ph.cap)}" placeholder="Підпис: де, коли, з якої нагоди" aria-label="Підпис до фото">` : `<p>${esc(ph.cap)}</p>`}${tagsHtml}</div></div>`;
   const box = $('#lbx'); box.querySelector('[data-l="close"]').focus();
   let sx = null;
   box.addEventListener('pointerdown', e => { if (e.target.tagName === 'IMG') sx = e.clientX; });
@@ -2676,6 +2709,7 @@ let undoBusy = false;
 async function quickUndo() {
   if (undoBusy || !me || preview || role === 'viewer') return;
   if (editing) { toast('Спершу збережіть або закрийте форму'); return; }
+  if (unsynced) { toast('Спершу дочекайтесь, поки збережуться ваші зміни (немає звʼязку)'); return; }
   undoBusy = true;
   try {
     await saving;   // щойно збережена правка має дійти до журналу, інакше скасуємо не те
@@ -2875,6 +2909,8 @@ async function openAccess(refetch = true) {
   };
 }
 function startPreview(a) {
+  // поки є незбережене — не підміняємо дерево урізаною копією (після «Як бачить» перезавантаження стерло б незбережене)
+  if (unsynced || inflight) return toast('Спершу дочекайтесь, поки збережуться ваші зміни');
   preview = { name: a.name, role: a.role };
   role = a.role; editing = false; panel.hidden = true; selected = null;
   const ids = hideIdsOf(a);
@@ -3028,6 +3064,7 @@ function openBackup() {
   $('#bRestore').onclick = () => $('#bFile').click();
   $('#bFile').onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;   // той самий файл можна вибрати ще раз
+    if (unsynced) return toast('Спершу дочекайтесь, поки збережуться ваші зміни (немає звʼязку)');
     let data; try { data = JSON.parse(await f.text()); } catch (er) { return toast('Це не файл відновлення Родоводу'); }
     if (!data || data.app !== 'rodovid') return toast('Це не файл відновлення Родоводу');
     const ok = await confirmBox({ title: 'Відновити дерево з файлу?', text: `Поточне дерево буде замінено даними з файлу (${(data.people || []).length} осіб). Перед цим поточний стан автоматично збережеться на Диску.`, ok: 'Відновити', danger: true });
@@ -3319,7 +3356,9 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(recenter);
    Поки людина заповнює форму чи завантажує фото — не чіпаємо, зміни підтягнуться після. */
 let polling = false;
 async function poll() {
+  if (preview) return;
   if (unsynced) { flush(); return; }   // спершу дозберегти своє, а вже потім підтягувати чуже
+  if (inflight) return;                // своє ще летить: нова версія — від нашої ж правки, перезавантаження стерло б наступну в черзі
   if (polling || !me || preview || document.hidden || editing || uploading || lb || $('#modalRoot').innerHTML) return;
   polling = true;
   try { const r = await api('ping'); if (r.version !== version) { await loadData(); toast('Дерево оновлено — є зміни від інших'); } } catch (e) {}
@@ -3329,7 +3368,7 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261205173108';
+const BUILD = '20261205174354';
 let newVerDismissed = false;   // «Пізніше» — до наступного відкриття сторінки не нагадуємо
 async function checkBuild() {
   if (newVerDismissed || document.hidden || !$('#newVer').hidden) return;
