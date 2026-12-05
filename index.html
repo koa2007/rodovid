@@ -1538,11 +1538,13 @@ function relName(path, q, base) {
   if (path === 'PCC' + 'S') return w('чоловік племінниці', 'дружина племінника');
   return path.length ? 'родич' : '';
 }
+/* Від кого рахуємо «Хто кому»: вибрана людина, інакше — ви самі, інакше — центр дерева. */
+const relBase = () => P[selected] ? selected : P[selfId] ? selfId : focus;
 function relLabels() {
   if (!relOn) return null;
-  const base = P[selected] ? selected : focus; if (!P[base]) return null;
+  const base = relBase(); if (!P[base]) return null;   // нікого не вибрано — від себе
   const paths = relPaths(base), out = new Map();
-  paths.forEach((path, id) => out.set(id, id === base ? 'від кого рахуємо' : relName(path, P[id], base)));
+  paths.forEach((path, id) => out.set(id, id === base ? (base === selfId ? 'це ви' : 'від кого рахуємо') : relName(path, P[id], base)));
   return out;
 }
 $('#btnRel').onclick = () => {
@@ -1579,7 +1581,7 @@ function render() {
   L.pos.forEach((p, id) => {
     const q = P[id]; const rl = RL && RL.get(id);
     const relChip = rl ? (() => { const fs = 11.5, tw = Math.ceil(measure(rl, 700, fs)) + 18;
-      return `<g transform="translate(14,-10)"><rect class="rel-bg${id === (P[selected] ? selected : focus) ? ' base' : ''}" width="${tw}" height="20" rx="10"/><text class="rel-tx${id === (P[selected] ? selected : focus) ? ' base' : ''}" x="${tw / 2}" y="14" text-anchor="middle">${esc(rl)}</text></g>`; })() : '';
+      return `<g transform="translate(14,-10)"><rect class="rel-bg${id === relBase() ? ' base' : ''}" width="${tw}" height="20" rx="10"/><text class="rel-tx${id === relBase() ? ' base' : ''}" x="${tw / 2}" y="14" text-anchor="middle">${esc(rl)}</text></g>`; })() : '';
     const cls = ['node', id === focus ? 'focus' : '', id === selected ? 'sel' : '', lineage.has(id) ? 'line' : ''].join(' ');
     const ph = avSrc(q);
     const g = q.sex === 'f' ? 'gf' : 'gm';
@@ -2080,6 +2082,7 @@ function applyServerPrefs(p) {
   if (Number.isInteger(p.fs) && p.fs >= 0 && p.fs < FS.length) { fsI = p.fs; applyFs(false); }
   if (p.tour === true) tourDone = true;
   if (typeof p.self === 'string') selfId = p.self;
+  else if (me && me.who) selfId = me.who;   // адміністратор вказав у «Доступах», хто це; родич може змінити сам кнопкою «Це я»
   if (VIEWS[p.view]) { VIEW = p.view; store.set('rodovid-view', VIEW); }
 }
 /* «Це я» і «До мене»: кожен позначає себе на дереві (за людиною, на всіх пристроях), кнопка внизу будує дерево від нього. */
@@ -2804,6 +2807,8 @@ function hideRow(a, i, ppl) {
 async function openAccess(refetch = true) {
   if (refetch) { try { const r = await api('accessList'); accessItems = r.items; adminsList = r.admins; } catch (e) { return fail(e); } }
   const ppl = Object.values(P).sort((x, y) => fullName(x).localeCompare(fullName(y), 'uk'));
+  // «Хто це на дереві» — сам родич; «не вказано», якщо його на дереві немає (дальній знайомий)
+  const whoOpts = sel => `<option value="">— не вказано —</option>` + ppl.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(fullName(p))}</option>`).join('');
   const opts = sel => `<option value="">${'— як у вас зараз —'}</option>` + ppl.map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(fullName(p))}</option>`).join('');
   const rows = accessItems.map((a, i) => {
     const on = a.active === '1';
@@ -2812,6 +2817,7 @@ async function openAccess(refetch = true) {
     <div class="mid"><div class="nm">${esc(a.name)}<span class="tag ${on ? a.role : 'off'}">${on ? ROLE_LABEL[a.role] : 'відкликано'}</span></div>
       <div class="meta">Останній вхід: <b>${esc(seen)}</b></div>
       <label class="meta" for="rl-${i}">Може: <select id="rl-${i}" data-role="${i}"><option value="viewer" ${a.role === 'viewer' ? 'selected' : ''}>лише переглядати</option><option value="editor" ${a.role === 'editor' ? 'selected' : ''}>переглядати й дописувати</option></select></label>
+      <label class="meta" for="wh-${i}">Хто це на дереві: <select id="wh-${i}" data-who="${i}">${whoOpts(a.who)}</select></label>
       <label class="meta" for="st-${i}">Дерево відкривається з: <select id="st-${i}" data-start="${i}">${opts(a.start)}</select></label>
       ${hideRow(a, i, ppl)}</div>
     <div class="bt"><button class="btn" type="button" data-as="${i}" title="Подивитися так, як бачить ${esc(a.name)}">Як бачить</button>
@@ -2827,6 +2833,7 @@ async function openAccess(refetch = true) {
     <div class="body"><p class="empty">Кожен родич отримує власне посилання. Відкликане посилання перестає працювати одразу.</p>
       <div class="acc">${rows || '<p class="empty">Посилань ще немає. Створіть перше нижче.</p>'}</div>
       <form class="newlink" id="nl"><input type="text" id="nl-name" placeholder="Імʼя родича, напр. Тітка Галя" aria-label="Імʼя родича" maxlength="60">
+        <select id="nl-who" aria-label="Хто це на дереві">${whoOpts('').replace('— не вказано —', 'Хто це на дереві?')}</select>
         <select id="nl-role" aria-label="Що може"><option value="viewer">лише переглядати</option><option value="editor">переглядати й дописувати</option></select>
         <button class="btn primary" type="submit">Створити посилання</button></form>
       <p class="bk-h" style="margin-top:8px">Адміністратори</p>
@@ -2881,6 +2888,7 @@ async function openAccess(refetch = true) {
       return accessCall({ id: a.id, hideWas: a.hide || '', hide: hideIdsOf(a).map(x => hideTok(x).id === pid ? (m === 'd' ? pid : pid + ':' + m) : x) }, `${a.name}: ${P[pid] ? fullName(P[pid]) + ' ' : ''}${HMODES[m]} — приховано`);
     }
     if (t.dataset.htag != null) { const a = accessItems[+t.dataset.htag]; return accessCall({ id: a.id, hideTagged: t.checked }, 'Збережено'); }
+    if (t.dataset.who != null) { const a = accessItems[+t.dataset.who]; accessCall({ id: a.id, who: t.value }, t.value ? `${a.name} — це ${fullName(P[t.value])}. Дерево в нього відкриватиметься від цієї людини` : `${a.name}: не вказано, хто це на дереві`); }
     if (t.dataset.start != null) { const a = accessItems[+t.dataset.start]; accessCall({ id: a.id, start: t.value }, `${a.name}: стартова людина збережена`); }
     if (t.dataset.role != null) { const a = accessItems[+t.dataset.role]; accessCall({ id: a.id, role: t.value }, `${a.name}: права змінено`); }
   });
@@ -2889,7 +2897,7 @@ async function openAccess(refetch = true) {
     e.preventDefault(); const n = $('#nl-name').value.trim(); if (!n) return toast('Вкажіть імʼя родича');
     if (nlBusy) return; nlBusy = true;   // подвійне натискання не створює двох посилань
     try {
-      const r = await api('accessSave', { item: { name: n, role: $('#nl-role').value, start: selected || focus || '' } });
+      const r = await api('accessSave', { item: { name: n, role: $('#nl-role').value, who: $('#nl-who').value, start: selected || focus || '' } });
       await openAccess();
       nlBusy = false;
       try { await navigator.clipboard.writeText(linkOf(r.item)); toast(`Посилання для «${n}» створено й скопійовано`); } catch (er) { toast(`Посилання для «${n}» створено. Натисніть «Копіювати».`); }
@@ -3368,7 +3376,7 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261205174354';
+const BUILD = '20261205182037';
 let newVerDismissed = false;   // «Пізніше» — до наступного відкриття сторінки не нагадуємо
 async function checkBuild() {
   if (newVerDismissed || document.hidden || !$('#newVer').hidden) return;
