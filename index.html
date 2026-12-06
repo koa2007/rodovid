@@ -214,7 +214,20 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .fw-empty{fill:none;stroke:var(--line);stroke-dasharray:6 6;opacity:.7}
 .vmenu{position:absolute;z-index:30;min-width:280px;background:var(--card);border-radius:16px;box-shadow:var(--sh-lg);padding:6px;display:grid;gap:2px}
 .vmenu .m-item{align-items:flex-start}
+.node .eye{opacity:0;cursor:pointer;transition:opacity .12s}
+.node .eye rect{fill:var(--soft);stroke:var(--line)}
+.node .eye use{color:var(--muted);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.node:hover .eye,.node:focus-within .eye{opacity:1}
+.node .eye:hover rect{fill:var(--accent-soft);stroke:var(--accent)}
+.node .eye:hover use{color:var(--accent)}
+@media (hover:none){.node .eye{display:none}}   /* телефон: та сама дія — кнопка в картці людини */
+.vh-pill{position:absolute;left:50%;transform:translateX(-50%);top:var(--top-h,76px);z-index:6;display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:8px 14px;background:#7A4A00;color:#fff;font-weight:700;font-size:calc(13px*var(--fs));box-shadow:var(--sh-md);max-width:calc(100vw - 32px)}
+.vh-pill .i{width:16px;height:16px}
+.vh-pill .chev{width:14px;height:14px;opacity:.8}
+.vmenu .vh-x{margin-left:auto;border:0;background:none;color:var(--muted);width:28px;height:28px;border-radius:50%;font-size:18px;line-height:1;flex:none}
+.vmenu .vh-x:hover{background:rgba(229,72,77,.12);color:var(--danger)}
 .vmenu .m-item small{display:block;font-weight:500;color:var(--muted);font-size:calc(12.5px*var(--fs));margin-top:2px}
+.vmenu .m-head{padding:8px 10px 4px;font-size:calc(12px*var(--fs));color:var(--muted);font-weight:600}
 .vmenu .m-item .ck{width:18px;height:18px;flex:none;margin-top:1px;color:var(--accent);visibility:hidden}
 .vmenu .m-item[aria-checked="true"] .ck{visibility:visible}
 .node.sel .card{stroke:var(--accent);filter:drop-shadow(0 0 0 rgba(0,0,0,0)) drop-shadow(0 10px 26px rgba(61,90,254,.32))}
@@ -627,6 +640,7 @@ label.meta.hcheck input{margin-top:2px;flex:none}
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/></symbol>
   <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 9 4.4 10 6-.6.9-1.8 2.5-3.5 3.9M6.5 7.5C4.5 8.9 3 10.8 2 12c1 1.6 5 6 10 6 1.6 0 3.1-.4 4.4-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
   <symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -723,6 +737,9 @@ label.meta.hcheck input{margin-top:2px;flex:none}
     <button type="button" id="zCous" hidden class="rel-tg zb-opt" role="switch" aria-checked="false" title="Показувати дітей дядьків і тіток"><span class="sw" aria-hidden="true"></span><span class="lbl">Двоюрідні</span></button>
   </div>
   <div class="vmenu" id="vMenu" role="menu" aria-label="Вигляд дерева" hidden></div>
+  <div class="vmenu" id="eyeMenu" role="menu" aria-label="Сховати з дерева" hidden></div>
+  <button class="vh-pill" type="button" id="vhPill" hidden aria-haspopup="menu" aria-controls="vhMenu"><svg class="i"><use href="#i-eyeoff"/></svg><span id="vhTxt"></span><svg class="i chev"><use href="#i-chev"/></svg></button>
+  <div class="vmenu" id="vhMenu" role="menu" aria-label="Сховані гілки" hidden></div>
   <div class="help glass" id="help">
     <button class="x" type="button" id="helpX" aria-label="Закрити підказку">×</button>
     <strong>Як користуватись</strong>
@@ -1563,7 +1580,29 @@ syncRel();
 let L = null;
 const vp = $('#vp'), svg = $('#tree');
 const HEART = 'M0 3.2C-1.6 1.3 -4.6 1.6 -4.6 -1C-4.6 -3 -2.2 -3.8 0 -1.6C2.2 -3.8 4.6 -3 4.6 -1C4.6 1.6 1.6 1.3 0 3.2Z';
+/* Фільтр перегляду: гілки, сховані лише на власному екрані (у кожного свій, на всіх його пристроях; доступу не стосується).
+   Токени ті самі, що в «Доступах»: «id» — і нащадки, «id:a» — і пращури, «id:b» — і ті, і ті. Хто повʼязаний з деревом
+   лише через сховану гілку, теж ховається (той самий розрахунок hiddenSetLocal, відлік від центру дерева). */
+let VHIDE = [];
+function vHidden() {
+  if (!VHIDE.length || preview) return null;
+  const H = hiddenSetLocal(VHIDE, P[focus] ? focus : null);
+  return H.size ? H : null;
+}
+const peopleWord = n => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'особа' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'особи' : 'осіб'; };
 function render() {
+  const VH = vHidden(), realP = P;
+  if (VH) {
+    // центр дерева сховали — переходимо до себе або до першої видимої людини
+    if (VH.has(focus)) focus = [selfId, ...Object.keys(P)].find(id => P[id] && !VH.has(id)) || focus;
+    const pv = Object.create(null); Object.keys(P).forEach(id => { if (!VH.has(id)) pv[id] = P[id]; }); P = pv;
+  }
+  try { renderInner(); } finally { P = realP; }
+  const n = Object.keys(P).length;
+  if (me) $('#sub').textContent = `${n} ${peopleWord(n)}` + (VH ? ` · сховано ${VH.size}` : '');
+  syncVh(VH);
+}
+function renderInner() {
   if (!P[focus]) focus = Object.keys(P)[0] || null;
   const n = Object.keys(P).length, a = n % 10, b = n % 100;
   $('#sub').textContent = me ? `${n} ${a === 1 && b !== 11 ? 'особа' : a >= 2 && a <= 4 && (b < 12 || b > 14) ? 'особи' : 'осіб'}` : '';
@@ -1604,7 +1643,7 @@ function render() {
     nodes += `<g class="${cls}" data-id="${id}" transform="translate(${p.x},${p.y})" tabindex="0" role="button" aria-label="${esc(fullName(q))}, ${esc(yt)}">
       <rect class="card" width="${W}" height="${H}" rx="18"/>${av}
       ${nm}
-      <rect class="pill" x="84" y="${H - 30}" width="${pw}" height="18" rx="9"/><text class="yr" x="${84 + pw / 2}" y="${H - 17}" text-anchor="middle"${yf.fs !== 11.5 ? ` style="font-size:${yf.fs}px"` : ''}>${esc(yf.t)}</text>${cnt}${more}${relChip}${q.check && can() ? `<g class="chk-mark"><title>Потрібно перевірити${q.checkNote ? ': ' + esc(q.checkNote) : ''}</title><circle class="chk" cx="${W - 16}" cy="16" r="5.5"/></g>` : ''}</g>`;
+      <rect class="pill" x="84" y="${H - 30}" width="${pw}" height="18" rx="9"/><text class="yr" x="${84 + pw / 2}" y="${H - 17}" text-anchor="middle"${yf.fs !== 11.5 ? ` style="font-size:${yf.fs}px"` : ''}>${esc(yf.t)}</text>${cnt}${more}${relChip}${preview ? '' : `<g class="eye" transform="translate(${W - 40},8)"><title>Сховати з дерева (лише у вас на екрані)</title><rect width="26" height="22" rx="11"/><use href="#i-eyeoff" x="5" y="3" width="16" height="16"/></g>`}${q.check && can() ? `<g class="chk-mark"><title>Потрібно перевірити${q.checkNote ? ': ' + esc(q.checkNote) : ''}</title><circle class="chk" cx="${W - 16}" cy="16" r="5.5"/></g>` : ''}</g>`;
   });
   /* Подружжя — просто лінія (сердечко прибрали на прохання Igor 04.12.2026). Цивільний шлюб — пунктир, розлучення — бліда переривчаста.
      По лінії можна клікнути (дані шлюбу) і на неї кидати пучок дітей чи картку — тому широка невидима зона й кружок під час наведення. */
@@ -1974,6 +2013,7 @@ function endPtr(e) {
   if (pts.size === 0) {
     svg.classList.remove('grabbing');
     if (!moved && downMar) { openMarriage(...downMar.dataset.mar.split('|')); }
+    else if (!moved && downNode && e.target.closest && e.target.closest('.eye')) { openEye(downNode.dataset.id, e.clientX, e.clientY); }
     else if (!moved && downNode && e.target.closest && e.target.closest('.more')) { setFocus(downNode.dataset.id); }
     else if (!moved && downNode) {
       const id = downNode.dataset.id, now = Date.now();
@@ -1994,6 +2034,60 @@ $('#zAll').onclick = fitAll;
 $('#zReset').onclick = resetLayout;
 $('#zBack').onclick = goBack;
 $('#zMe').onclick = goMe;
+/* Фільтр перегляду: меню «Сховати з дерева», плашка «Сховано» і її список. */
+function placeMenu(m, x, y) {
+  const st = m.parentNode.getBoundingClientRect();
+  m.hidden = false;
+  m.style.bottom = ''; m.style.left = Math.max(8, Math.min(x - st.left, st.width - m.offsetWidth - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y - st.top + 6, st.height - m.offsetHeight - 8)) + 'px';
+}
+function openEye(id, x, y) {
+  const p = P[id]; if (!p) return;
+  const nm = esc(fullName(p)), her = p.sex === 'f';
+  const m = $('#eyeMenu');
+  m.innerHTML = `<div class="m-head">Сховати з дерева — лише у вас на екрані</div>` + [['a', `${nm} і ${her ? 'її' : 'його'} пращурів`, 'Батьки, діди й далі вгору'], ['d', `${nm} і ${her ? 'її' : 'його'} нащадків`, 'Діти, онуки й далі вниз'], ['b', `${nm}, пращурів і нащадків`, 'Усю гілку цієї людини']]
+    .map(([k, t, s]) => `<button type="button" role="menuitem" class="m-item" data-vh="${k}" data-pid="${id}"><svg class="i"><use href="#i-eyeoff"/></svg><span>${t}<small>${s}</small></span></button>`).join('');
+  placeMenu(m, x, y);
+  m.querySelector('.m-item').focus();
+}
+function closeEye() { $('#eyeMenu').hidden = true; $('#vhMenu').hidden = true; }
+$('#eyeMenu').addEventListener('click', e => {
+  const b = e.target.closest('[data-vh]'); if (!b) return;
+  const id = b.dataset.pid, k = b.dataset.vh;
+  VHIDE = VHIDE.filter(t => hideTok(t).id !== id).concat(k === 'd' ? id : id + ':' + k);
+  closeEye(); savePrefs();
+  if (selected === id) { selected = null; panel.hidden = true; }
+  render(); fitAll();
+  const VH = vHidden(); toast(`Сховано ${VH ? VH.size : 0} ${peopleWord(VH ? VH.size : 0)}. Повернути — плашка «Сховано» вгорі`);
+});
+function syncVh(VH) {
+  const on = !!VH && !preview;
+  $('#vhPill').hidden = !on;
+  if (on) $('#vhTxt').textContent = `Сховано: ${VHIDE.length} ${VHIDE.length === 1 ? 'гілка' : VHIDE.length < 5 ? 'гілки' : 'гілок'} · ${VH.size} ${peopleWord(VH.size)}`;
+}
+$('#vhPill').onclick = e => {
+  e.stopPropagation();
+  const m = $('#vhMenu'); if (!m.hidden) return closeEye();
+  const MODE = { d: 'і нащадки', a: 'і пращури', b: 'і пращури, і нащадки' };
+  m.innerHTML = VHIDE.map(t => { const { id, mode } = hideTok(t), nm = P[id] ? fullName(P[id]) : 'людина, якої вже немає в дереві';
+    return `<div class="m-item" role="menuitem"><svg class="i"><use href="#i-eyeoff"/></svg><span>${esc(nm)}<small>${MODE[mode]}</small></span><button class="vh-x" type="button" data-unvh="${id}" aria-label="Показати: ${esc(nm)}">×</button></div>`; }).join('')
+    + `<button type="button" role="menuitem" class="m-item" data-unvh="*"><svg class="i"><use href="#i-tree"/></svg><span>Показати всіх</span></button>`;
+  const r = $('#vhPill').getBoundingClientRect(); placeMenu(m, r.left, r.bottom);
+};
+$('#vhMenu').addEventListener('click', e => {
+  const b = e.target.closest('[data-unvh]'); if (!b) return;
+  VHIDE = b.dataset.unvh === '*' ? [] : VHIDE.filter(t => hideTok(t).id !== b.dataset.unvh);
+  savePrefs(); closeEye(); render();
+  if (!VHIDE.length) toast('Знову видно все дерево');
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#eyeMenu,#vhMenu,#vhPill,[data-act="vhide"]')) closeEye(); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (!$('#eyeMenu').hidden || !$('#vhMenu').hidden)) { e.stopPropagation(); closeEye(); } }, true);
+/* Відкрили сховану людину (пошук, чіп родича) — знімаємо фільтр, що її ховає, і кажемо про це. */
+function unhideFor(id) {
+  const VH = vHidden(); if (!VH || !VH.has(id)) return;
+  VHIDE = []; savePrefs();
+  toast('Ця людина була схована фільтром — показую все дерево');
+}
 /* «Вигляд дерева»: три способи розставити картки; вибір запамʼятовується за людиною. */
 function syncView() {
   $('#vMenu').innerHTML = Object.entries(VIEWS).map(([k, [t, s]]) => `<button type="button" role="menuitemradio" class="m-item" data-view="${k}" aria-checked="${k === VIEW}"><svg class="i ck"><use href="#i-check"/></svg><span>${t}<small>${s}</small></span></button>`).join('');
@@ -2052,7 +2146,7 @@ function syncBack() {
   const prev = viewHist[viewHist.length - 1];
   b.hidden = !prev; if (prev) b.title = 'Повернутися до дерева від: ' + fullName(P[prev]);
 }
-function setFocus(id) { if (id !== focus) pushView(); focus = id; store.set('rodovid-focus', id); render(); centerOn(id); if (selected) renderPanel(); }
+function setFocus(id) { unhideFor(id); if (id !== focus) pushView(); focus = id; store.set('rodovid-focus', id); render(); centerOn(id); if (selected) renderPanel(); }
 function goBack() {
   const prev = viewHist.pop(); syncBack(); if (!prev || !P[prev]) return;
   focus = prev; store.set('rodovid-focus', prev); render(); centerOn(prev); if (selected) renderPanel();
@@ -2078,7 +2172,7 @@ let prefsT = null;
 function savePrefs() {
   if (!me || preview) return;
   clearTimeout(prefsT);
-  prefsT = setTimeout(() => { api('prefsSave', { prefs: { rel: relOn, follow, cousins: cousinsOn, fs: fsI, tour: tourDone, self: selfId || undefined, view: VIEW, old: OLD } }).catch(() => {}); }, 800);
+  prefsT = setTimeout(() => { api('prefsSave', { prefs: { rel: relOn, follow, cousins: cousinsOn, fs: fsI, tour: tourDone, self: selfId || undefined, view: VIEW, old: OLD, vhide: VHIDE } }).catch(() => {}); }, 800);
 }
 function applyServerPrefs(p) {
   if (typeof p.rel === 'boolean') { relOn = p.rel; store.set('rodovid-rel', relOn ? '1' : '0'); syncRel(); }
@@ -2090,6 +2184,7 @@ function applyServerPrefs(p) {
   else if (me && me.who) selfId = me.who;   // адміністратор вказав у «Доступах», хто це; родич може змінити сам кнопкою «Це я»
   if (VIEWS[p.view]) { VIEW = p.view; store.set('rodovid-view', VIEW); }
   if (Number.isInteger(p.old) && p.old >= 80 && p.old <= 130) OLD = p.old;
+  if (Array.isArray(p.vhide)) VHIDE = p.vhide.filter(t => hideTok(t));
 }
 /* «Це я» і «До мене»: кожен позначає себе на дереві (за людиною, на всіх пристроях), кнопка внизу будує дерево від нього. */
 let selfId = '';
@@ -2136,6 +2231,7 @@ function select(id) {
     else if (editing) cancelEdit();   // форми на екрані немає — «завислий» стан не блокує роботу
   }
   if (!P[id]) return;
+  unhideFor(id);
   editing = false; selected = id; render(); renderPanel();
   if (!L || !L.pos.has(id)) setFocus(id);   // людини немає на екрані — перебудовуємо дерево від неї
   else if (follow) centerOn(id);
@@ -2189,6 +2285,7 @@ function renderPanel() {
     <div class="p-body">
       <div class="actions">
         ${p.id !== focus ? `<button class="btn primary" type="button" data-act="focus">${ic('tree')}Дерево навколо</button>` : ''}
+        ${!preview ? `<button class="btn icon-only" type="button" data-act="vhide" title="Сховати з дерева (лише у вас на екрані)" aria-label="Сховати з дерева">${ic('eyeoff')}</button>` : ''}
         ${ed ? `<button class="btn icon-only" type="button" data-act="edit" title="Редагувати" aria-label="Редагувати">${ic('edit')}</button><button class="btn danger icon-only" type="button" data-act="del" title="Видалити людину" aria-label="Видалити людину">${ic('trash')}</button>` : ''}
       </div>
       ${p.check && can() ? `<div class="chk-note"><span class="chk-dot" aria-hidden="true"></span><div><b>Потрібно перевірити</b>${p.checkNote ? `<span>${esc(p.checkNote)}</span>` : ''}</div></div>` : ''}
@@ -2397,6 +2494,7 @@ panel.addEventListener('click', async e => {
   if (act === 'close') { if (editing) cancelEdit(); panel.hidden = true; selected = null; render(); }
   if (act === 'focus') setFocus(p.id);
   if (act === 'avatar') openAvatar(p.id);
+  if (act === 'vhide') { const r = a.getBoundingClientRect(); openEye(p.id, r.left, r.bottom); }
   if (act === 'self') setSelf(p.id);
   if (act === 'edit') { editing = true; editNew = false; renderPanel(); }
   if (act === 'cancel') { if (a.classList.contains('closep')) cancelEditAsk(); else cancelEdit(); }   // «Скасувати» — свідомо; хрестик — перепитуємо, якщо щось введено
@@ -3391,7 +3489,7 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261206231204';
+const BUILD = '20261206234457';
 let newVerDismissed = false;   // «Пізніше» — до наступного відкриття сторінки не нагадуємо
 async function checkBuild() {
   if (newVerDismissed || document.hidden || !$('#newVer').hidden) return;
