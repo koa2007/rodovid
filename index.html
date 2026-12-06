@@ -1682,7 +1682,8 @@ const clampK = k => Math.min(2.5, Math.max(.12, k));
 function apply() { vp.setAttribute('transform', `translate(${V.x},${V.y}) scale(${V.k})`); $('#zPct').textContent = Math.round(V.k * 100) + '%'; }
 function viewBox() {
   const r = svg.getBoundingClientRect(); const wide = innerWidth > 760; const open = !$('#panel').hidden;
-  const top = $('.top').getBoundingClientRect().bottom - r.top;
+  // плашка «Сховано» під шапкою — дерево розміщуємо нижче неї, щоб не наїжджала на верхні картки
+  const pill = $('#vhPill'), top = (pill.hidden ? $('.top').getBoundingClientRect().bottom : pill.getBoundingClientRect().bottom + 4) - r.top;
   // низ видимої області — над нижньою панеллю масштабу, щоб «Усе дерево» не ховало нижні картки під нею
   const zb = $('.zoombar').getBoundingClientRect(), bottom = zb.height ? zb.top - r.top - 8 : r.height;
   return { w: r.width - (open && wide ? $('#panel').offsetWidth + 16 : 0), top, h: (open && !wide ? r.height * .26 : Math.min(r.height, bottom)) };
@@ -3489,7 +3490,7 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261206234457';
+const BUILD = '20261206234638';
 let newVerDismissed = false;   // «Пізніше» — до наступного відкриття сторінки не нагадуємо
 async function checkBuild() {
   if (newVerDismissed || document.hidden || !$('#newVer').hidden) return;
