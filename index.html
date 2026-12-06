@@ -289,6 +289,8 @@ button.portrait:focus-visible{outline:3px solid var(--accent);outline-offset:2px
 .av-th img{width:100%;height:100%;object-fit:cover;display:block}
 .av-th:hover,.av-th:focus-visible,.av-th.on{border-color:var(--accent);outline:none}
 .modal footer .sp{flex:1}
+.old-set{font-size:calc(13px*var(--fs));color:var(--muted);line-height:1.6}
+.old-set select{border:0;background:var(--soft);border-radius:8px;padding:2px 6px;font:inherit;font-weight:700;color:var(--ink)}
 .p-name{font-size:calc(23px*var(--fs));font-weight:800;letter-spacing:-.02em;line-height:1.15;margin:12px 0 2px;text-wrap:balance}
 .p-sur{color:var(--muted);font-size:calc(15px*var(--fs));font-weight:500}
 .facts{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:12px}
@@ -820,7 +822,7 @@ function fromServer(d) {
   d.people = d.people.filter(r => ID_RE.test(r.id || '') && !(r.id in Object.prototype));
   d.people.forEach(r => {
     out[r.id] = person(r.id, r.given, r.surname, r.sex === 'f' ? 'f' : 'm', r.born, r.died,
-      { married: r.married || '', ord: r.ord || '', check: r.check === '1', checkNote: r.checkNote || '', bplace: r.bplace || '', dplace: r.dplace || '', note: r.note || '', priv: r.priv === '1', father: r.father || null, mother: r.mother || null, _main: r.mainPhoto, updated: r.updated || '', avatar: /^\/9j\/[A-Za-z0-9+/=]*$/.test(r.avatar || '') ? r.avatar : '' });
+      { married: r.married || '', ord: r.ord || '', check: r.check === '1', checkNote: r.checkNote || '', bplace: r.bplace || '', dplace: r.dplace || '', note: r.note || '', priv: r.priv === '1', father: r.father || null, mother: r.mother || null, _main: r.mainPhoto, updated: r.updated || '', dead: r.dead === '1', avatar: /^\/9j\/[A-Za-z0-9+/=]*$/.test(r.avatar || '') ? r.avatar : '' });
   });
   d.marriages.forEach(m => {
     if (!out[m.a] || !out[m.b]) return;
@@ -863,7 +865,7 @@ async function loadData(first) {
 
 /* ---------- збереження: зміни шукаємо порівнянням «до» і «після» ---------- */
 const rowOf = p => ({ id: p.id, given: p.given, surname: p.surname, married: p.married || '', ord: p.ord || '', check: !!p.check, checkNote: p.check ? (p.checkNote || '') : '', sex: p.sex, born: p.born, bplace: p.bplace, died: p.died, dplace: p.dplace,
-  note: p.note, priv: !!p.priv, father: p.father || '', mother: p.mother || '', mainPhoto: ((p.photos || [])[p.main] || {}).id || '' });
+  note: p.note, priv: !!p.priv, dead: !!p.dead && !p.died, father: p.father || '', mother: p.mother || '', mainPhoto: ((p.photos || [])[p.main] || {}).id || '' });
 function marriagesOf(obj) {
   const m = {};
   Object.values(obj).forEach(p => (p.spouses || []).forEach(s => {
@@ -1476,20 +1478,23 @@ function nameLines(q) {
 }
 function trim(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
 /* Повних років: за повними датами — точно (день народження вже був чи ні), інакше — різниця років. */
+let OLD = 100;   // старший за стільки років без дати смерті — вважаємо, що вже пішов (налаштування в «Найближчих датах»)
+const gone = p => !!p.died || !!p.dead || (() => { const by = yr(p.born); return by ? new Date().getFullYear() - by > OLD : false; })();
 function ageOf(p) {
   const b = parseFull(p.born), by = yr(p.born); if (!by) return null;
   const now = new Date(), d = p.died ? parseFull(p.died) : { d: now.getDate(), m: now.getMonth() + 1, y: now.getFullYear() };
   const dy = p.died ? yr(p.died) : now.getFullYear(); if (!dy) return null;
   let a = dy - by;
   if (b && d && (d.m < b.m || (d.m === b.m && d.d < b.d))) a--;
-  return a >= 0 && (p.died || a <= 110) ? a : null;
+  return a >= 0 && (p.died || !gone(p)) ? a : null;   // помер без дати чи старший за поріг — вік «зараз» не показуємо
 }
 /* Картка: «21.12.1956» або «21.12.1956 – 11.01.2006 (49)» */
 function years(p) {
   if (p.priv && role === 'viewer') return 'дати приховано';
   if (p.born && p.died) { const a = ageOf(p); return `${p.born} – ${p.died}${a != null ? ` (${a})` : ''}`; }
-  if (p.born) return p.born;
+  if (p.born) return p.dead ? p.born + ' – ?' : p.born;
   if (p.died) return '? – ' + p.died;
+  if (p.dead) return 'помер(ла), дати невідомі';
   return 'дати невідомі';
 }
 
@@ -2073,7 +2078,7 @@ let prefsT = null;
 function savePrefs() {
   if (!me || preview) return;
   clearTimeout(prefsT);
-  prefsT = setTimeout(() => { api('prefsSave', { prefs: { rel: relOn, follow, cousins: cousinsOn, fs: fsI, tour: tourDone, self: selfId || undefined, view: VIEW } }).catch(() => {}); }, 800);
+  prefsT = setTimeout(() => { api('prefsSave', { prefs: { rel: relOn, follow, cousins: cousinsOn, fs: fsI, tour: tourDone, self: selfId || undefined, view: VIEW, old: OLD } }).catch(() => {}); }, 800);
 }
 function applyServerPrefs(p) {
   if (typeof p.rel === 'boolean') { relOn = p.rel; store.set('rodovid-rel', relOn ? '1' : '0'); syncRel(); }
@@ -2084,6 +2089,7 @@ function applyServerPrefs(p) {
   if (typeof p.self === 'string') selfId = p.self;
   else if (me && me.who) selfId = me.who;   // адміністратор вказав у «Доступах», хто це; родич може змінити сам кнопкою «Це я»
   if (VIEWS[p.view]) { VIEW = p.view; store.set('rodovid-view', VIEW); }
+  if (Number.isInteger(p.old) && p.old >= 80 && p.old <= 130) OLD = p.old;
 }
 /* «Це я» і «До мене»: кожен позначає себе на дереві (за людиною, на всіх пристроях), кнопка внизу будує дерево від нього. */
 let selfId = '';
@@ -2151,7 +2157,7 @@ function renderPanel() {
   const b = yr(p.born), d = yr(p.died);
   const now = new Date().getFullYear();
   const yrs = ageOf(p);
-  const span = p.born && p.died ? `${esc(p.born)} – ${esc(p.died)}` : p.born ? 'нар. ' + esc(p.born) : p.died ? `? – ${esc(p.died)}` : '';
+  const span = p.born && p.died ? `${esc(p.born)} – ${esc(p.died)}` : p.born ? (p.dead ? `${esc(p.born)} – ?` : 'нар. ' + esc(p.born)) : p.died ? `? – ${esc(p.died)}` : p.dead ? (p.sex === 'f' ? 'Померла, дати невідомі' : 'Помер, дати невідомі') : '';
   const lifeLine = hide ? '<span>Дати приховано</span>' : span ? span + (yrs != null ? ` <span>(${yrs} ${plural(yrs)})</span>` : '') : '<span>Дати невідомі</span>';
   const places = !hide && (p.bplace || p.dplace) ? `<div class="places">${p.bplace ? `<div>Місце народження: <b>${esc(p.bplace)}</b></div>` : ''}${p.dplace ? `<div>Місце смерті: <b>${esc(p.dplace)}</b></div>` : ''}</div>` : '';
   const parents = [p.father, p.mother].filter(x => P[x]), sps = spousesSorted(p.id), kids = kidsOf(p.id), sibs = siblingsOf(p.id);
@@ -2308,6 +2314,7 @@ function renderForm(p) {
         <div class="fld"><label for="f-bplace">Місце народження</label><input type="text" id="f-bplace" value="${esc(p.bplace)}"></div></div>
       <div class="two">${dateField('died', 'Дата смерті', p.died)}
         <div class="fld"><label for="f-dplace">Місце смерті</label><input type="text" id="f-dplace" value="${esc(p.dplace)}"></div></div>
+      <label class="check" for="f-dead"><input type="checkbox" id="f-dead" ${p.dead && !p.died ? 'checked' : ''}> ${p.sex === 'f' ? 'Померла' : 'Помер'}, дату смерті не знаємо — без привітань з днем народження</label>
       <div class="fld"><label for="f-note">Примітка</label><textarea id="f-note" placeholder="Професія, спогади, де жив">${esc(p.note)}</textarea></div>
       ${editNew && editKind === 'spouse' && P[editBase] ? `<fieldset class="fld mar-fs"><legend>Шлюб з: ${esc(fullName(P[editBase]))}</legend>
         <div class="two mar-dates">${dateField('nmfrom', 'Початок', '')}${dateField('nmto', 'Кінець (порожньо — разом)', '')}</div>
@@ -2345,7 +2352,7 @@ function renderForm(p) {
     const sur = val('#f-surname'), mar = val('#f-married'), w = given.split(' ');
     if (w.length > 1 && [sur, mar].some(x => x && w[0].toLowerCase() === x.toLowerCase())) given = w.slice(1).join(' ');
     Object.assign(p, { given, surname: sur, married: mar, sex: $('#f-sex-f').checked ? 'f' : 'm',
-      born: val('#f-born'), bplace: val('#f-bplace'), died: val('#f-died'), dplace: val('#f-dplace'), note: $('#f-note').value.trim(), priv: $('#f-priv').checked, check: $('#f-check').checked, checkNote: $('#f-check').checked ? $('#f-checkNote').value.trim() : '' });
+      born: val('#f-born'), bplace: val('#f-bplace'), died: val('#f-died'), dead: $('#f-dead').checked && !val('#f-died'), dplace: val('#f-dplace'), note: $('#f-note').value.trim(), priv: $('#f-priv').checked, check: $('#f-check').checked, checkNote: $('#f-check').checked ? $('#f-checkNote').value.trim() : '' });
     if (editNew && editKind === 'spouse' && P[editBase]) {
       setMar(editBase, p.id, { from: val('#f-nmfrom'), to: val('#f-nmto'), end: $('#nm-end').value, kind: $('#nm-kind').value });
       ends.forEach(([x, y, en]) => setMar(x, y, { end: en }));
@@ -3132,7 +3139,7 @@ function upcoming(days = 30) {
     const b = parseFull(p.born), d = parseFull(p.died);
     if (b && b.m >= 1 && b.m <= 12) {
       const occ = nextOcc(b, today), n = occ.getFullYear() - b.y;
-      if (n > 0 && !p.died && n <= 110) add(occ, [p.id], `${p.sex === 'f' ? 'Їй' : 'Йому'} виповнюється ${n} ${plural(n)}`, 'bday');
+      if (n > 0 && !gone(p)) add(occ, [p.id], `${p.sex === 'f' ? 'Їй' : 'Йому'} виповнюється ${n} ${plural(n)}`, 'bday');
       else if (n > 0) add(occ, [p.id], `${n} ${plural(n)} від дня народження`, 'bmem');
     }
     if (d && d.m >= 1 && d.m <= 12) {
@@ -3152,7 +3159,7 @@ function roundYears() {
   const Y = new Date().getFullYear(), out = [];
   Object.values(P).forEach(p => {
     const by = yr(p.born), dy = yr(p.died);
-    if (by) { const n = Y - by; if (n > 0 && n % 10 === 0) out.push({ ids: [p.id], n, text: p.died || n > 110 ? `${n} років від народження` : `цього року ${p.sex === 'f' ? 'їй' : 'йому'} ${n}` }); }
+    if (by) { const n = Y - by; if (n > 0 && n % 10 === 0) out.push({ ids: [p.id], n, text: gone(p) ? `${n} років від народження` : `цього року ${p.sex === 'f' ? 'їй' : 'йому'} ${n}` }); }
     if (dy) { const n = Y - dy; if (n > 0 && n % 10 === 0) out.push({ ids: [p.id], n, text: `${n} років памʼяті` }); }
   });
   return out.sort((a, b) => b.n - a.n);
@@ -3176,9 +3183,11 @@ function openDates() {
     <div class="body">
       <section class="date-sec"><h3>Наступні 30 днів</h3><div class="dates">${rows || '<p class="empty">У найближчі 30 днів дат немає.</p>'}</div></section>
       ${rounds.length ? `<section class="date-sec"><h3>Круглі дати ${new Date().getFullYear()} року</h3><div class="dates">${rrows}</div></section>` : ''}
+      <label class="old-set" for="dOld">Не вітати з днем народження тих, хто старший за <select id="dOld">${[80, 90, 100, 110, 120].map(v => `<option value="${v}" ${v === OLD ? 'selected' : ''}>${v}</option>`).join('')}</select> років і не має дати смерті — найімовірніше, людини вже немає</label>
       <p class="hint" style="margin:0">Дні народження, памʼятні дні й річниці весіль зʼявляються тут, коли в картці вказана повна дата, наприклад 12.03.1928. Якщо відомий лише рік, людина потрапляє тільки в «Круглі дати».</p>
     </div></div>`);
   $('#dX').onclick = () => closeModal(); $('#dX').focus();
+  $('#dOld').onchange = e => { OLD = +e.target.value; savePrefs(); refreshDatesBadge(); render(); if (selected) renderPanel(); openDates(); };
   ov.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
   ov.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) { closeModal(); select(g.dataset.go); } });
 }
@@ -3382,7 +3391,7 @@ setInterval(poll, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 /* Нова версія сайту: браузер може до 10 хв показувати збережену стару сторінку. Раз на 5 хв і при поверненні
    на вкладку звіряємо BUILD із свіжою сторінкою й пропонуємо оновити (не перезавантажуємо самі — можна загубити введене). */
-const BUILD = '20261205182621';
+const BUILD = '20261206231204';
 let newVerDismissed = false;   // «Пізніше» — до наступного відкриття сторінки не нагадуємо
 async function checkBuild() {
   if (newVerDismissed || document.hidden || !$('#newVer').hidden) return;
